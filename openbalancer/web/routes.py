@@ -1,15 +1,17 @@
-"""Server-rendered web dashboard for OpenBalancer."""
+"""Console, classic dashboard and shared session forms."""
 
 from __future__ import annotations
 
+import html
 import json
 import uuid
 from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from starlette.concurrency import run_in_threadpool
 
 from openbalancer.auth import DatabaseManager, PasswordHasher, User
 from openbalancer.auth.keygen import generate_api_key, hash_api_key
@@ -20,6 +22,8 @@ from openbalancer.routers.dashboard import (
     ProviderCredentialsRequest,
 )
 from openbalancer.routers.user_auth import JWTHandler, get_db_manager
+from openbalancer.providers import PROVIDER_REGISTRY
+from openbalancer.settings import get_settings
 from openbalancer.user_router import router_for_credentials
 
 
@@ -240,21 +244,82 @@ def _dashboard_context(
     }
 
 
+CONSOLE = TEMPLATES_DIR.parent / "static" / "console" / "index.html"
+
+
+def _console(**state):
+    document = CONSOLE.read_text(encoding="utf-8")
+    encoded = html.escape(json.dumps(state), quote=True)
+    return HTMLResponse(document.replace("__OB_STATE__", encoded), headers={
+        "Cache-Control": "no-store", "X-Frame-Options": "DENY",
+    })
+
+
+def _login_page(request, mode="signin", error=""):
+    if CONSOLE.exists() and not request.query_params.get("legacy"):
+        return _console(mode=mode, error=error)
+    return _render("login.html", {"request": request, "error": error, "auth_mode": mode})
+
+
+def _console_state(db, user):
+    records = db.get_user_api_keys(user.id)
+    key = records[0] if records else None
+    credentials = json.loads(key.provider_credentials) if key else {}
+    masked = _masked_provider_keys(credentials)
+    settings = get_settings()
+    fields = {value[0]: name for name, value in CREDENTIAL_INPUTS.items()}
+    providers = []
+    for item in PROVIDER_REGISTRY.all():
+        inputs = []
+        for field, env in item.credential_fields.items():
+            label = "API token" if env.endswith("_TOKEN") else "API key"
+            if field == item.account_id_setting:
+                label = "Account ID"
+            inputs.append({"name": fields[env], "label": label, "masked": masked.get(env)})
+        providers.append({
+            "id": item.name, "name": item.display_name,
+            "model": getattr(settings, item.default_model_setting),
+            "stream": item.adapter_factory.supports_streaming,
+            "fields": inputs,
+        })
+    return {
+        "email": user.email, "providers": providers,
+        "key": {
+            "available": bool(key.openbalancer_api_key),
+            "created": key.created_at.isoformat() + "Z",
+            "used": key.last_used.isoformat() + "Z" if key.last_used else None,
+        } if key else None,
+    }
+
+
+@router.post("/dashboard/access", include_in_schema=False)
+def access_key(request: Request, user: User = Depends(_require_user),
+               db: DatabaseManager = Depends(get_db_manager)):
+    if (request.headers.get("origin") != str(request.base_url).rstrip("/")
+            or request.headers.get("x-openbalancer") != "console"):
+        raise HTTPException(403, "Same-origin console request required")
+    keys = db.get_user_api_keys(user.id)
+    if not keys or not keys[0].openbalancer_api_key:
+        raise HTTPException(404, "No active key")
+    return JSONResponse({"key": keys[0].openbalancer_api_key},
+                        headers={"Cache-Control": "no-store"})
+
+
 @router.get("/", response_class=HTMLResponse)
 async def root():
     return RedirectResponse(url="/dashboard", status_code=status.HTTP_307_TEMPORARY_REDIRECT)
 
 
 @router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request, db: DatabaseManager = Depends(get_db_manager)):
+def login_page(request: Request, db: DatabaseManager = Depends(get_db_manager)):
     user = _get_user(request, db)
     if user:
         return RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    return _render("login.html", {"request": request, "error": "", "auth_mode": "signin"})
+    return _login_page(request)
 
 
 @router.post("/login")
-async def login_submit(
+def login_submit(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
@@ -262,10 +327,7 @@ async def login_submit(
 ):
     user = db.get_user_by_email(email.lower())
     if not user or not PasswordHasher.verify_password(password, user.password_hash):
-        return _render(
-            "login.html",
-            {"request": request, "error": "Invalid email or password", "auth_mode": "signin"},
-        )
+        return _login_page(request, "signin", "Invalid email or password")
 
     token, expires_at = JWTHandler.create_access_token(
         data={"user_id": user.id, "email": user.email}
@@ -277,18 +339,17 @@ async def login_submit(
 
 
 @router.post("/register")
-async def register_submit(
+def register_submit(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
     db: DatabaseManager = Depends(get_db_manager),
 ):
+    if len(password) < 8 or len(password.encode("utf-8")) > 72:
+        return _login_page(request, "signup", "Use at least 8 characters and at most 72 bytes.")
     normalized_email = email.lower()
     if db.get_user_by_email(normalized_email):
-        return _render(
-            "login.html",
-            {"request": request, "error": "Email is already registered", "auth_mode": "signup"},
-        )
+        return _login_page(request, "signup", "Email is already registered")
 
     user_id = str(uuid.uuid4())
     password_hash = PasswordHasher.hash_password(password)
@@ -304,7 +365,7 @@ async def register_submit(
 
 
 @router.post("/logout")
-async def logout_submit(
+def logout_submit(
     request: Request,
     db: DatabaseManager = Depends(get_db_manager),
 ):
@@ -324,9 +385,13 @@ async def dashboard_page(
     err: str = "",
     db: DatabaseManager = Depends(get_db_manager),
 ):
-    user = _get_user(request, db)
+    user = await run_in_threadpool(_get_user, request, db)
     if not user:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    if CONSOLE.exists() and not request.query_params.get("legacy"):
+        state = await run_in_threadpool(_console_state, db, user)
+        return _console(**state, message=msg, error=err)
 
     context = _dashboard_context(
         request,
@@ -346,7 +411,7 @@ async def save_provider_keys(
     request: Request,
     db: DatabaseManager = Depends(get_db_manager),
 ):
-    user = _get_user(request, db)
+    user = await run_in_threadpool(_get_user, request, db)
     if not user:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -362,6 +427,10 @@ async def save_provider_keys(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
+    return await run_in_threadpool(_save_credentials, db, user, provider_creds)
+
+
+def _save_credentials(db: DatabaseManager, user: User, provider_creds: dict[str, str]):
     user_api_keys = db.get_user_api_keys(user.id)
     api_key = None
     if user_api_keys:
@@ -395,7 +464,7 @@ async def save_provider_keys(
 
 
 @router.post("/dashboard/regenerate-key")
-async def regenerate_key(
+def regenerate_key(
     request: Request,
     db: DatabaseManager = Depends(get_db_manager),
 ):

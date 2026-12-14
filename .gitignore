@@ -14,3 +14,6 @@ test_credentials
 openbalancer.egg-info/
 *.crt
 *.key
+
+frontend/node_modules/
+/build/

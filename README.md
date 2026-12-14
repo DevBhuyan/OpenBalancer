@@ -11,21 +11,21 @@ OpenBalancer is an **open-source AI inference orchestration platform** that unif
 
 # Dashboard
 
-> <img width="1124" height="929" alt="613293772-59c96729-1d1f-473f-88d4-e8546df21f4b" src="https://github.com/user-attachments/assets/dc139b1a-9a34-45c6-9274-b06918781998" />
-> Dashboard Overview
+![OpenBalancer console with the gateway endpoint, provider list and API key controls](docs/console/overview.png)
 
+Open `/dashboard` to sign in or create an account. Add a provider in **Providers**
+to generate an OpenBalancer key. **Configured** means the required credentials
+are saved. Use **Test connection** to make a short inference request with a saved
+key. Connection tests and playground requests may incur provider charges.
 
-OpenBalancer includes a built-in web dashboard for managing providers, credentials, API keys, and available models.
+Use **Models** to search providers and open a model in **Playground**. Fallback
+model names are unverified. Select an automatic model profile to experiment with
+routing policies. A specific provider or qualified model pins the request.
+Streaming is available when the selected adapter supports it.
 
-Features include:
-
-* User authentication
-* Secure provider credential management
-* OpenBalancer API key generation
-* Provider health monitoring
-* Available model browser
-* Language-specific SDK quickstarts
-* Multi-user isolation
+Use **API keys** to reveal, copy or regenerate your key. **Settings** contains
+the theme switch and a link to the classic interface at `/dashboard?legacy=1`.
+The classic login is available at `/login?legacy=1`.
 
 ---
 
@@ -219,30 +219,36 @@ If a provider becomes unavailable or reaches quota limits, OpenBalancer automati
 
 # Dashboard Preview
 
-> <img width="1124" height="929" alt="image" src="https://github.com/user-attachments/assets/864464d7-2edc-4be8-839b-3c1267afb0c0" />
-> Provider Management
+These screenshots use a local test account and simulated inference.
 
-Manage keys for all registered providers directly from the dashboard.
-Cloudflare Workers AI also requires the 32-character account ID.
+| Sign in | Providers |
+| --- | --- |
+| ![Sign in](docs/console/login.png) | ![Manage providers](docs/console/providers.png) |
+| **Playground** | **Quickstart** |
+| ![Test prompts](docs/console/playground.png) | ![Copy a cURL example](docs/console/quickstart.png) |
 
----
+Cloudflare Workers AI requires both an API token and a 32-character account ID.
+Quickstart includes cURL, Python, JavaScript and LiteLLM examples that read
+`OPENBALANCER_API_KEY` from the client environment.
 
-> <img width="1124" height="929" alt="image" src="https://github.com/user-attachments/assets/83d8f8f8-b389-4db3-8f64-6e4ed6924a9d" />
-> Available Models
+## Working on the console
 
-Browse models aggregated from connected providers.
+FastAPI serves the included production assets from `openbalancer/static/console/`.
+The Python server runs independently of Node. To change the UI, use Node 22.12+
+and npm in the frontend directory.
 
----
+```bash
+cd frontend
+npm ci
+npm run build
+```
 
-> <img width="1122" height="645" alt="613295525-98b128ba-ba7c-45e3-9322-d5815a1efbec" src="https://github.com/user-attachments/assets/b43c512f-d03b-4a3c-951b-0944ce87ff72" />
-> SDK Quickstarts
-
-Generate ready-to-use examples for:
-
-* cURL
-* Python Requests
-* OpenAI SDK
-* TypeScript
+For local development, run `npm run dev` alongside FastAPI. It rebuilds the
+assets on changes. Reload `/dashboard` in the browser to see the result.
+Include the generated console directory with frontend changes. If the built
+index is missing, FastAPI serves the classic templates. When using a reverse
+proxy, forward the public host and scheme so the console's key access request
+passes the same-origin check.
 
 ---
 
@@ -438,10 +444,10 @@ GET /health
 
 ### Frontend
 
-* HTML
-* CSS
-* JavaScript
-* Jinja2 Templates
+* React and TypeScript
+* Vite and Tailwind CSS
+* Radix UI and Lucide
+* Jinja2 for the classic dashboard
 
 ### Storage
 

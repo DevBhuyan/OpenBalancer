@@ -31,4 +31,8 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.setuptools.packages.find]
-include = ["openbalancer*"]
+include = ["openbalancer*", "favicon_io"]
+
+[tool.setuptools.package-data]
+favicon_io = ["favicon*.png", "android*.png", "apple*.png", "favicon.ico", "site.webmanifest"]
+openbalancer = ["static/*.css", "static/console/*.txt", "static/console/index.html", "static/console/assets/*", "templates/*.html"]

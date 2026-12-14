@@ -301,6 +301,38 @@ installation. Compose does not mount your local database or forward your
 host's provider keys. Stop the service before backing up the whole volume.
 **`docker compose down -v` deletes the volume and its credentials.**
 
+### Run a published image without cloning
+
+For Linux AMD64, pull a release from GitHub Container Registry. If the
+package is private, sign in to GHCR first or use the source build above.
+
+```bash
+docker pull ghcr.io/devbhuyan/openbalancer:0.2.0
+docker run -d --name openbalancer --restart unless-stopped \
+  -p 127.0.0.1:8000:8000 -v openbalancer-data:/state \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  ghcr.io/devbhuyan/openbalancer:0.2.0
+```
+
+Open [the dashboard](http://127.0.0.1:8000/dashboard). This command uses a
+separate named volume. Reuse `openbalancer-data` when replacing the container.
+
+### Publishing releases
+
+Pushing a stable tag such as `v0.2.0` triggers the
+[image workflow](.github/workflows/docker-publish.yml). It builds a Linux
+AMD64 image, runs the dashboard and persistence tests on that image, then
+publishes it to GHCR as `0.2.0`, `sha-<short commit>` and `latest`.
+Prerelease tags skip `latest`. Manual branch runs publish only the SHA tag.
+The first publication may require a package administrator to enable public
+visibility for anonymous pulls.
+
+To mirror the same image to Docker Hub, create the `openbalancer` repository
+under your account and configure the GitHub Actions secrets
+`DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` with a write-enabled token.
+Leave both unset for GHCR alone.
+
 ## Run locally with Python
 
 Install dependencies

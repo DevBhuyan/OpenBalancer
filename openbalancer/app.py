@@ -17,6 +17,7 @@ from fastapi.responses import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 
+from openbalancer import __version__
 from openbalancer.models import ChatCompletionRequest
 from openbalancer.providers import PROVIDER_REGISTRY, ProviderError
 from openbalancer.router import LLMRouter
@@ -98,7 +99,7 @@ async def lifespan(app):
 app = FastAPI(
     lifespan=lifespan,
     title=settings.app_name,
-    version="0.1.0",
+    version=__version__,
     docs_url="/docs"
 )
 

@@ -317,6 +317,35 @@ want to keep when populating an empty mapping.
 
 ---
 
+## Authentication cache and usage writes
+
+Each worker caches validated credentials by API key hash. Hits do no database
+I/O. Concurrent misses for the same hash share a lookup. Expiration is measured
+from lookup completion, so frequent requests do not extend access indefinitely.
+An expired or unknown key needs a successful database lookup to authenticate.
+
+| Environment variable | Default | Purpose |
+| --- | ---: | --- |
+| `AUTH_CACHE_MAX_SIZE` | 10000 | Valid keys per worker |
+| `AUTH_CACHE_TTL_SECONDS` | 300 | Maximum cached authorization age in seconds |
+| `AUTH_NEGATIVE_CACHE_MAX_SIZE` | 1000 | Separate limit for unknown keys |
+| `AUTH_NEGATIVE_CACHE_TTL_SECONDS` | 10 | Time to remember an invalid key |
+| `DB_WRITE_BUFFER_CAPACITY` | 10000 | Distinct pending key timestamps per worker |
+| `DB_WRITE_BATCH_SIZE` | 500 | Maximum keys per transaction |
+| `DB_WRITE_FLUSH_INTERVAL_SECONDS` | 30 | Delay between background flushes |
+
+Set either cache size or its TTL to zero to disable that cache. Credential
+updates, rotations and disables commit immediately and invalidate the affected
+keys in the worker handling the change. Other workers and external database
+edits can leave cached permissions valid until expiry. For immediate revocation
+across workers, disable positive caching or restart all workers after changes.
+
+The FastAPI lifespan worker keeps the latest `last_used` timestamp per key,
+retries failed batches on the next interval and flushes on graceful shutdown.
+Keep ASGI lifespan enabled. Usage timestamps are best effort. An abrupt exit,
+a full buffer or a failed final flush can lose updates. Do not use this field
+as an audit log or a request counter.
+
 ## Send a Request
 
 ```bash

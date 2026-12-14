@@ -82,7 +82,13 @@ class Settings(ProviderSettings):
         default="sqlite:///./.data/openbalancer.db",
         validation_alias=AliasChoices("DATABASE_URL", "AUTH_DB_PATH", "auth_db_path"),
     )
-    auth_cache_ttl_seconds: int = 300
+    auth_cache_ttl_seconds: int = Field(300, ge=0)
+    auth_cache_max_size: int = Field(10000, ge=0)
+    auth_negative_cache_ttl_seconds: int = Field(10, ge=0)
+    auth_negative_cache_max_size: int = Field(1000, ge=0)
+    db_write_flush_interval_seconds: float = Field(30, gt=0)
+    db_write_batch_size: int = Field(500, ge=1, le=1000)
+    db_write_buffer_capacity: int = Field(10000, ge=1)
 
     @field_validator("auth_db_path")
     @classmethod

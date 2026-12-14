@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from sqlalchemy import Column, DateTime, String, Text, Boolean, create_engine, inspect, ForeignKey, text
+from sqlalchemy import case, literal, select, union_all, update
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from openbalancer.auth.exceptions import DatabaseError
@@ -102,6 +103,48 @@ class DatabaseManager:
         self.db_path = db_path
         self.engine = None
         self.SessionLocal = None
+        self.on_key_change = None
+
+    def _invalidate(self, *hashes):
+        if self.on_key_change:
+            self.on_key_change(*hashes)
+
+    def lookup_auth(self, key_hash: str) -> Optional[dict]:
+        """Fetch only authentication fields in one round trip, preferring admin keys."""
+        admin = select(
+            literal("admin").label("source"), APIKeyRecord.id.label("key_id"),
+            literal(None).label("user_id"), APIKeyRecord.provider_credentials,
+        ).where(APIKeyRecord.key_hash == key_hash, APIKeyRecord.enabled == "Y")
+        user = select(
+            literal("user"), UserAPIKey.id, UserAPIKey.user_id, UserAPIKey.provider_credentials,
+        ).where(UserAPIKey.openbalancer_key_hash == key_hash, UserAPIKey.enabled.is_(True))
+        with self.get_session() as session:
+            row = session.execute(union_all(admin, user).order_by("source")).first()
+            if row is None:
+                return None
+            info = dict(key_hash=key_hash, key_id=row.key_id, source=row.source,
+                        provider_credentials=json.loads(row.provider_credentials))
+            if row.source == "user":
+                info["user_id"] = row.user_id
+            return info
+
+    def update_usage_batch(self, entries):
+        """At most one UPDATE per key table, committed together."""
+        with self.get_session() as session, session.begin():
+            for source, model, column in (
+                ("admin", APIKeyRecord, APIKeyRecord.key_hash),
+                ("user", UserAPIKey, UserAPIKey.openbalancer_key_hash),
+            ):
+                times = {key: ts for (kind, key), ts in entries if kind == source}
+                if not times:
+                    continue
+                latest = case(times, value=column)
+                session.execute(
+                    update(model.__table__).where(
+                        column.in_(times),
+                        model.last_used.is_(None) | (model.last_used < latest),
+                    ).values(last_used=latest)
+                )
     
     def initialize(self) -> None:
         """Initialize database connection and create tables if needed."""
@@ -193,6 +236,7 @@ class DatabaseManager:
                 )
                 session.add(record)
                 session.commit()
+                self._invalidate(key_hash)
                 return record
             finally:
                 session.close()
@@ -247,6 +291,7 @@ class DatabaseManager:
                     APIKeyRecord.key_hash == key_hash
                 ).update({"enabled": "N"})
                 session.commit()
+                self._invalidate(key_hash)
             finally:
                 session.close()
         except Exception as e:
@@ -437,6 +482,7 @@ class DatabaseManager:
                 )
                 session.add(user_api_key)
                 session.commit()
+                self._invalidate(key_hash)
                 return user_api_key
             finally:
                 session.close()
@@ -507,10 +553,12 @@ class DatabaseManager:
                 ).first()
                 if not user_api_key:
                     return None
+                old_hash = user_api_key.openbalancer_key_hash
                 user_api_key.openbalancer_key_hash = key_hash
                 user_api_key.openbalancer_api_key = openbalancer_api_key
                 user_api_key.last_used = None
                 session.commit()
+                self._invalidate(old_hash, user_api_key.openbalancer_key_hash)
                 session.expunge(user_api_key)
                 return user_api_key
             finally:
@@ -545,6 +593,7 @@ class DatabaseManager:
                     UserAPIKey.enabled == True
                 ).first()
                 if user_api_key:
+                    old_hash = user_api_key.openbalancer_key_hash
                     if merge:
                         existing = json.loads(user_api_key.provider_credentials or "{}")
                         existing.update(provider_credentials)
@@ -555,6 +604,7 @@ class DatabaseManager:
                     if openbalancer_api_key:
                         user_api_key.openbalancer_api_key = openbalancer_api_key
                     session.commit()
+                    self._invalidate(old_hash, user_api_key.openbalancer_key_hash)
                 return user_api_key
             finally:
                 session.close()

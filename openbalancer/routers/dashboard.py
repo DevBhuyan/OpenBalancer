@@ -324,9 +324,6 @@ async def regenerate_openbalancer_key(
             detail="User does not have an OpenBalancer API key yet.",
         )
 
-    from openbalancer.app import api_key_validator
-    api_key_validator.clear_cache()
-
     return OpenBalancerKeyResponse(
         api_key=new_key,
         created_at=user_api_key.created_at.isoformat(),

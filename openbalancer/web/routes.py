@@ -414,9 +414,6 @@ async def regenerate_key(
     new_hash = hash_api_key(new_key)
     db.regenerate_user_openbalancer_key(user.id, new_hash, new_key)
 
-    from openbalancer.app import api_key_validator
-    api_key_validator.clear_cache()
-
     return RedirectResponse(
         url="/dashboard?msg=OpenBalancer+API+key+regenerated",
         status_code=status.HTTP_303_SEE_OTHER,

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 from typing import Callable
 
 from fastapi import (
@@ -46,7 +48,14 @@ def router_for_auth(auth_info: dict) -> LLMRouter:
 db_manager = DatabaseManager(settings.auth_db_path)
 db_manager.initialize()
 api_key_validator = APIKeyValidator(
-    db_manager, cache_ttl_seconds=settings.auth_cache_ttl_seconds)
+    db_manager,
+    cache_ttl_seconds=settings.auth_cache_ttl_seconds,
+    cache_max_size=settings.auth_cache_max_size,
+    negative_ttl_seconds=settings.auth_negative_cache_ttl_seconds,
+    negative_max_size=settings.auth_negative_cache_max_size,
+    buffer_capacity=settings.db_write_buffer_capacity,
+    batch_size=settings.db_write_batch_size,
+)
 
 
 FALLBACK_PROVIDER_MODELS = {
@@ -70,7 +79,24 @@ async def optional_verify_api_key(request: Request) -> dict:
         return await verify_api_key_dependency(request, api_key_validator)
     return {}
 
+
+@asynccontextmanager
+async def lifespan(app):
+    if settings.require_api_key:
+        await asyncio.to_thread(bootstrap_api_key, db_manager)
+    stop = asyncio.Event()
+    worker = asyncio.create_task(
+        api_key_validator.usage.run(stop, settings.db_write_flush_interval_seconds)
+    )
+    try:
+        yield
+    finally:
+        stop.set()
+        await worker
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.app_name,
     version="0.1.0",
     docs_url="/docs"
@@ -95,13 +121,6 @@ static_dir = Path(__file__).resolve().parent / "static"
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 brand_dir = Path(__file__).resolve().parent.parent / "favicon_io"
 app.mount("/brand", StaticFiles(directory=str(brand_dir)), name="brand")
-
-
-# Bootstrap API key on startup
-@app.on_event("startup")
-async def startup_event():
-    if settings.require_api_key:
-        bootstrap_api_key(db_manager)
 
 
 # ---------------------------------------------------------------------------

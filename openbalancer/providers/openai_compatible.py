@@ -1,12 +1,21 @@
 from __future__ import annotations
 
 import time
+from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 
 import httpx
 
 from openbalancer.models import ChatCompletionRequest, ProviderResult
 from openbalancer.providers.base import ProviderAdapter, ProviderError, request_body
+
+
+@asynccontextmanager
+async def _transport(provider: str):
+    try:
+        yield
+    except httpx.RequestError as exc:
+        raise ProviderError(provider, f"Transport error: {type(exc).__name__}") from exc
 
 
 class OpenAICompatibleProvider(ProviderAdapter):
@@ -22,8 +31,10 @@ class OpenAICompatibleProvider(ProviderAdapter):
         timeout_seconds: float,
         small_model: str | None = None,
         large_model: str | None = None,
+        use_max_tokens: bool = False,
         extra_headers: dict[str, str] | None = None,
     ) -> None:
+        self.use_max_tokens = use_max_tokens
         self.name = name
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
@@ -47,14 +58,22 @@ class OpenAICompatibleProvider(ProviderAdapter):
         headers.update(self.extra_headers)
         return headers
 
+    def _body(self, request: ChatCompletionRequest) -> dict:
+        body = request_body(request, self.model_profiles)
+        if self.use_max_tokens:
+            limit = body.pop("max_completion_tokens", None)
+            if limit is not None:
+                body["max_tokens"] = limit
+        return body
+
     async def chat(self, request: ChatCompletionRequest) -> ProviderResult:
         if not self.available:
             raise ProviderError(self.name, "missing API key")
 
-        body = request_body(request, self.model_profiles)
+        body = self._body(request)
         body["stream"] = False
         started = time.perf_counter()
-        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+        async with _transport(self.name), httpx.AsyncClient(timeout=self.timeout_seconds) as client:
             response = await client.post(
                 f"{self.base_url}/chat/completions",
                 headers=self._headers(),
@@ -72,7 +91,7 @@ class OpenAICompatibleProvider(ProviderAdapter):
         if not self.available:
             return []
 
-        async with httpx.AsyncClient(timeout=min(self.timeout_seconds, 8.0)) as client:
+        async with _transport(self.name), httpx.AsyncClient(timeout=min(self.timeout_seconds, 8.0)) as client:
             response = await client.get(
                 f"{self.base_url}/models",
                 headers=self._headers(),
@@ -97,9 +116,9 @@ class OpenAICompatibleProvider(ProviderAdapter):
         if not self.available:
             raise ProviderError(self.name, "missing API key")
 
-        body = request_body(request, self.model_profiles)
+        body = self._body(request)
         body["stream"] = True
-        async with httpx.AsyncClient(timeout=None) as client:
+        async with _transport(self.name), httpx.AsyncClient(timeout=self.timeout_seconds) as client:
             async with client.stream(
                 "POST",
                 f"{self.base_url}/chat/completions",

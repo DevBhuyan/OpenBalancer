@@ -1,5 +1,5 @@
 from openbalancer.models import ChatCompletionRequest
-from openbalancer.providers import ProviderError
+from openbalancer.providers import PROVIDER_REGISTRY, ProviderDefinition, ProviderError
 from openbalancer.router import LLMRouter
 from openbalancer.settings import Settings
 
@@ -39,6 +39,34 @@ def test_cheapest_policy_prefers_lowest_cost_rank():
     providers = router._candidate_providers(ChatCompletionRequest(messages=[], routing="cheapest"))
 
     assert [provider.name for provider in providers[:3]] == ["groq", "huggingface", "openrouter"]
+
+
+def test_cost_rank_uses_setting_named_by_provider_definition(monkeypatch):
+    original = PROVIDER_REGISTRY.get("groq")
+    replacement = ProviderDefinition(
+        name=original.name,
+        display_name=original.display_name,
+        adapter_factory=original.adapter_factory,
+        credential_id=original.credential_id,
+        api_key_setting=original.api_key_setting,
+        default_model_setting=original.default_model_setting,
+        small_model_setting=original.small_model_setting,
+        large_model_setting=original.large_model_setting,
+        base_url=original.base_url,
+        default_model=original.default_model,
+        small_model=original.small_model,
+        large_model=original.large_model,
+        cost_rank_setting="openrouter_cost_rank",
+    )
+    monkeypatch.setattr(
+        PROVIDER_REGISTRY,
+        "_definitions",
+        {definition.name: replacement if definition.name == "groq" else definition
+         for definition in PROVIDER_REGISTRY.all()},
+    )
+    router = LLMRouter(Settings(groq_cost_rank=1, openrouter_cost_rank=7))
+
+    assert router._cost_rank("groq") == 7
 
 
 def test_stable_policy_prefers_lower_failure_rate():

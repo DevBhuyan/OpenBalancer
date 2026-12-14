@@ -198,6 +198,12 @@ If a provider becomes unavailable or reaches quota limits, OpenBalancer automati
 * Gemini
 * Cerebras
 * Hugging Face
+* NVIDIA NIM
+* Mistral AI
+* SiliconFlow
+* Anthropic Claude
+* Cohere
+* Cloudflare Workers AI
 * TogetherAI *(planned)*
 * Fireworks *(planned)*
 * DeepInfra *(planned)*
@@ -216,13 +222,8 @@ If a provider becomes unavailable or reaches quota limits, OpenBalancer automati
 > <img width="1124" height="929" alt="image" src="https://github.com/user-attachments/assets/864464d7-2edc-4be8-839b-3c1267afb0c0" />
 > Provider Management
 
-Manage provider API keys directly from the dashboard.
-
-* Groq
-* OpenRouter
-* Gemini
-* Cerebras
-* Hugging Face
+Manage keys for all registered providers directly from the dashboard.
+Cloudflare Workers AI also requires the 32-character account ID.
 
 ---
 
@@ -279,9 +280,40 @@ OPENROUTER_API_KEY
 CEREBRAS_API_KEY
 GEMINI_API_KEY
 HF_API_KEY
+NVIDIA_API_KEY
+MISTRAL_API_KEY
+SILICONFLOW_API_KEY
+ANTHROPIC_API_KEY
+COHERE_API_KEY
+CLOUDFLARE_API_TOKEN
+CLOUDFLARE_ACCOUNT_ID
 ```
 
-or provider credentials through the hosted dashboard.
+Dashboard users can save credentials separately. Server settings also read local
+examples in `quickstart_curls_and_api_keys/` when keys are missing. Keep this
+directory private. A configured key makes the provider eligible for routing.
+
+The six new providers use OpenAI-compatible chat endpoints. Their default cost
+rank is 3 to preserve existing priorities. This rank is a routing preference,
+not a price estimate. Override model profiles and rank with variables such as
+`NVIDIA_MODEL`, `NVIDIA_SMALL_MODEL`, `NVIDIA_LARGE_MODEL` and `NVIDIA_COST_RANK`.
+If you set `PROVIDER_ORDER`, include the new IDs to enable automatic routing.
+Fallback model names do not guarantee account access.
+
+To add selected credentials to an existing bootstrap key, set
+`OPENBALANCER_API_KEY` and the database URL for the intended installation.
+The following example copies all six providers from server settings into
+that key's database record. Omit any providers you do not want to add.
+
+```bash
+python -m openbalancer.auth.sync_providers nvidia mistral siliconflow anthropic cohere cloudflare
+```
+
+The operation aborts if any selected provider already has credentials or
+required values are missing. Restart the server to clear cached credentials.
+An empty credential mapping uses server defaults. Once populated, the mapping
+limits the key to its stored providers. Include any existing providers you
+want to keep when populating an empty mapping.
 
 ---
 

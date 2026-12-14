@@ -15,6 +15,8 @@ from openbalancer.auth import DatabaseManager, PasswordHasher, User
 from openbalancer.auth.keygen import generate_api_key, hash_api_key
 from openbalancer.routers.dashboard import (
     AVAILABLE_PROVIDERS,
+    CREDENTIAL_INPUTS,
+    credential_values,
     ProviderCredentialsRequest,
 )
 from openbalancer.routers.user_auth import JWTHandler, get_db_manager
@@ -226,6 +228,7 @@ def _dashboard_context(
         "message": message,
         "error": error,
         "providers": health_items,
+        "credential_inputs": CREDENTIAL_INPUTS,
         "masked_keys": _masked_provider_keys(provider_creds),
         "openbalancer_key": openbalancer_key,
         "key_created": key_created,
@@ -341,32 +344,17 @@ async def dashboard_page(
 @router.post("/dashboard/provider-keys")
 async def save_provider_keys(
     request: Request,
-    groq_api_key: str = Form(""),
-    openrouter_api_key: str = Form(""),
-    cerebras_api_key: str = Form(""),
-    gemini_api_key: str = Form(""),
-    huggingface_api_key: str = Form(""),
     db: DatabaseManager = Depends(get_db_manager),
 ):
     user = _get_user(request, db)
     if not user:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
 
-    payload = ProviderCredentialsRequest(
-        groq_api_key=groq_api_key or None,
-        openrouter_api_key=openrouter_api_key or None,
-        cerebras_api_key=cerebras_api_key or None,
-        gemini_api_key=gemini_api_key or None,
-        huggingface_api_key=huggingface_api_key or None,
-    )
-    provider_creds = {
-        "GROQ_API_KEY": payload.groq_api_key,
-        "OPENROUTER_API_KEY": payload.openrouter_api_key,
-        "CEREBRAS_API_KEY": payload.cerebras_api_key,
-        "GEMINI_API_KEY": payload.gemini_api_key,
-        "HF_API_KEY": payload.huggingface_api_key,
-    }
-    provider_creds = {k: v for k, v in provider_creds.items() if v}
+    form = await request.form()
+    payload = ProviderCredentialsRequest(**{
+        field: form.get(field) or None for field in CREDENTIAL_INPUTS
+    })
+    provider_creds = credential_values(payload)
 
     if not provider_creds:
         return RedirectResponse(

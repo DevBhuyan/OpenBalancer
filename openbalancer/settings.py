@@ -6,7 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from pydantic import AliasChoices, Field, field_validator
+from openbalancer.providers import PROVIDER_REGISTRY
+from pydantic import create_model, AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -37,42 +38,33 @@ def _extract_google_key(path: Path) -> Optional[str]:
     return match.group(1) if match else None
 
 
-class Settings(BaseSettings):
+def _provider_fields():
+    fields = {}
+    for item in PROVIDER_REGISTRY.all():
+        for field in item.credential_fields:
+            fields[field] = (Optional[str], Field(default=None, repr=False))
+        fields[item.default_model_setting] = (str, item.default_model)
+        fields[item.small_model_setting] = (str, item.small_model or item.default_model)
+        fields[item.large_model_setting] = (str, item.large_model or item.default_model)
+        if item.cost_rank_setting:
+            fields[item.cost_rank_setting] = (int, item.cost_rank)
+    return fields
+
+
+def _provider_order():
+    order = ["openrouter", "groq", "huggingface", "cerebras", "gemini"]
+    return order + [item.name for item in PROVIDER_REGISTRY.all() if item.name not in order]
+
+
+ProviderSettings = create_model("ProviderSettings", __base__=BaseSettings, **_provider_fields())
+
+
+class Settings(ProviderSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "OpenBalancer"
     request_timeout_seconds: float = 60.0
-    provider_order: list[str] = Field(default_factory=lambda: ["openrouter", "groq", "huggingface", "cerebras", "gemini"])
-
-    groq_api_key: Optional[str] = None
-    openrouter_api_key: Optional[str] = None
-    cerebras_api_key: Optional[str] = None
-    gemini_api_key: Optional[str] = None
-    hf_api_key: Optional[str] = None
-
-    groq_model: str = "openai/gpt-oss-120b"
-    openrouter_model: str = "openai/gpt-oss-120b"
-    cerebras_model: str = "gpt-oss-120b"
-    gemini_model: str = "gemini-flash-latest"
-    hf_model: str = "openai/gpt-oss-120b:fastest"
-
-    groq_small_model: str = "llama-3.1-8b-instant"
-    openrouter_small_model: str = "google/gemma-2-9b-it:free"
-    cerebras_small_model: str = "llama3.1-8b"
-    gemini_small_model: str = "gemini-flash-lite-latest"
-    hf_small_model: str = "Qwen/Qwen3-4B-Thinking-2507:fastest"
-
-    groq_large_model: str = "openai/gpt-oss-120b"
-    openrouter_large_model: str = "openai/gpt-oss-120b"
-    cerebras_large_model: str = "gpt-oss-120b"
-    gemini_large_model: str = "gemini-flash-latest"
-    hf_large_model: str = "openai/gpt-oss-120b:fastest"
-
-    openrouter_cost_rank: int = 2
-    groq_cost_rank: int = 1
-    hf_cost_rank: int = 1
-    cerebras_cost_rank: int = 1
-    gemini_cost_rank: int = 1
+    provider_order: list[str] = Field(default_factory=_provider_order)
 
     openrouter_http_referer: str = "http://localhost:8000"
     openrouter_app_title: str = "OpenBalancer"
@@ -113,6 +105,24 @@ class Settings(BaseSettings):
             QUICKSTART_DIR / "gemini_quickstart_curl"
         )
         settings.hf_api_key = settings.hf_api_key or os.getenv("HF_TOKEN") or _read_text(QUICKSTART_DIR / "hf_api_key")
+        for item in PROVIDER_REGISTRY.all():
+            if not item.quickstart_file or getattr(settings, item.api_key_setting):
+                continue
+            text = _read_text(QUICKSTART_DIR / item.quickstart_file)
+            if not text:
+                continue
+            if item.key_pattern:
+                match = re.search(item.key_pattern, text)
+                if not match:
+                    continue
+                text_key = match.group(1)
+            else:
+                text_key = text
+            setattr(settings, item.api_key_setting, text_key)
+            if item.account_id_setting and not getattr(settings, item.account_id_setting):
+                account = re.search(r"/accounts/([a-fA-F0-9]{32})/", text)
+                if account:
+                    setattr(settings, item.account_id_setting, account.group(1))
         return settings
 
 

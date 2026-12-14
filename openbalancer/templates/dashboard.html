@@ -43,11 +43,9 @@
       {% endif %}
 
       <form method="post" action="/dashboard/provider-keys" class="stack">
-        <label>Groq <input type="password" name="groq_api_key" placeholder="gsk_..."></label>
-        <label>OpenRouter <input type="password" name="openrouter_api_key" placeholder="sk-or-..."></label>
-        <label>Cerebras <input type="password" name="cerebras_api_key" placeholder="csk_..."></label>
-        <label>Gemini <input type="password" name="gemini_api_key" placeholder="AIzaSy..."></label>
-        <label>Hugging Face <input type="password" name="huggingface_api_key" placeholder="hf_..."></label>
+        {% for field, metadata in credential_inputs.items() %}
+        <label>{{ metadata[1] }} <input type="password" name="{{ field }}" autocomplete="off"></label>
+        {% endfor %}
         <button type="submit" class="btn primary">Save provider keys</button>
       </form>
     </article>

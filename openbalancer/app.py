@@ -16,7 +16,7 @@ from fastapi.responses import (
 from fastapi.middleware.cors import CORSMiddleware
 
 from openbalancer.models import ChatCompletionRequest
-from openbalancer.providers import ProviderError
+from openbalancer.providers import PROVIDER_REGISTRY, ProviderError
 from openbalancer.router import LLMRouter
 from openbalancer.settings import get_settings
 from openbalancer.auth import (
@@ -49,43 +49,9 @@ api_key_validator = APIKeyValidator(
     db_manager, cache_ttl_seconds=settings.auth_cache_ttl_seconds)
 
 
-FALLBACK_PROVIDER_MODELS: dict[str, list[str]] = {
-    "groq": [
-        "openai/gpt-oss-120b",
-        "llama-3.1-8b-instant",
-        "llama-3.3-70b-versatile",
-        "meta-llama/llama-4-scout-17b-16e-instruct",
-        "meta-llama/llama-4-maverick-17b-128e-instruct",
-        "qwen/qwen3-32b",
-    ],
-    "openrouter": [
-        "openai/gpt-oss-120b",
-        "google/gemma-2-9b-it:free",
-        "meta-llama/llama-3.1-8b-instruct:free",
-        "meta-llama/llama-3.3-70b-instruct",
-        "qwen/qwen-2.5-72b-instruct",
-        "mistralai/mistral-7b-instruct:free",
-    ],
-    "cerebras": [
-        "gpt-oss-120b",
-        "llama3.1-8b",
-        "llama-3.3-70b",
-        "qwen-3-32b",
-    ],
-    "huggingface": [
-        "openai/gpt-oss-120b:fastest",
-        "Qwen/Qwen3-4B-Thinking-2507:fastest",
-        "Qwen/Qwen2.5-72B-Instruct:fastest",
-        "meta-llama/Llama-3.1-8B-Instruct:fastest",
-        "mistralai/Mistral-7B-Instruct-v0.3:fastest",
-    ],
-    "gemini": [
-        "gemini-flash-latest",
-        "gemini-flash-lite-latest",
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.5-pro",
-    ],
+FALLBACK_PROVIDER_MODELS = {
+    item.name: list(item.fallback_models or (item.default_model,))
+    for item in PROVIDER_REGISTRY.all()
 }
 
 # Create dependency function

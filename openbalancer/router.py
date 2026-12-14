@@ -90,7 +90,14 @@ class LLMRouter:
                 "timeout_seconds": settings.request_timeout_seconds,
             }
             if definition.base_url is not None:
-                adapter_kwargs.update(name=definition.name, base_url=definition.base_url)
+                base_url = definition.base_url
+                if definition.account_id_setting:
+                    account = getattr(settings, definition.account_id_setting) or ""
+                    if len(account) != 32 or any(c not in "0123456789abcdefABCDEF" for c in account):
+                        adapter_kwargs["api_key"] = None
+                    else:
+                        base_url = base_url.format(account_id=account)
+                adapter_kwargs.update(name=definition.name, base_url=base_url)
             extra_headers = dict(definition.extra_headers)
             if definition.name == "openrouter":
                 extra_headers.update(
@@ -338,13 +345,12 @@ class LLMRouter:
         return failures / total
 
     def _cost_rank(self, provider: str) -> int:
-        return {
-            "openrouter": self.settings.openrouter_cost_rank,
-            "groq": self.settings.groq_cost_rank,
-            "huggingface": self.settings.hf_cost_rank,
-            "cerebras": self.settings.cerebras_cost_rank,
-            "gemini": self.settings.gemini_cost_rank,
-        }.get(provider, 100)
+        if not PROVIDER_REGISTRY.contains(provider):
+            return 100
+        definition = PROVIDER_REGISTRY.get(provider)
+        if definition.cost_rank_setting is None:
+            return 100
+        return getattr(self.settings, definition.cost_rank_setting)
 
     def _order_index(self, provider: str) -> int:
         try:

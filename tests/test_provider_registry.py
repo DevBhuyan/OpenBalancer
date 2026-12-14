@@ -36,9 +36,10 @@ def test_registry_registers_and_retrieves_definition():
 
 def test_registry_contains_all_existing_provider_definitions():
     assert {definition.name for definition in PROVIDER_REGISTRY.all()} == {
-        "groq", "openrouter", "cerebras", "huggingface", "gemini"
+        "groq", "openrouter", "cerebras", "huggingface", "gemini",
+        "nvidia", "mistral", "siliconflow", "anthropic", "cohere", "cloudflare"
     }
-    assert len(PROVIDER_DEFINITIONS) == 5
+    assert len(PROVIDER_DEFINITIONS) == 11
 
 
 def test_lookup_returns_correct_provider_definition():

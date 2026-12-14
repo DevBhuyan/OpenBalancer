@@ -28,6 +28,22 @@ class ProviderDefinition:
     cost_rank_setting: str | None = None
     extra_headers: dict[str, str] = field(default_factory=dict)
 
+    use_max_tokens: bool = False
+    fallback_models: tuple[str, ...] = ()
+    cost_rank: int = 1
+    quickstart_file: str | None = None
+    key_pattern: str | None = None
+    account_id_setting: str | None = None
+
+    @property
+    def credential_fields(self) -> dict[str, str]:
+        fields = {self.api_key_setting: self.credential_id}
+        if self.account_id_setting:
+            fields[self.account_id_setting] = self.account_id_setting.upper()
+        return fields
+
     def create_adapter(self, **kwargs: object) -> ProviderAdapter:
         """Construct this provider's existing adapter with caller-supplied runtime values."""
+        if self.use_max_tokens:
+            kwargs["use_max_tokens"] = True
         return self.adapter_factory(**kwargs)

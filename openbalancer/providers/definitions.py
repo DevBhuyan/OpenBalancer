@@ -5,9 +5,37 @@ from openbalancer.providers.gemini import GeminiProvider
 from openbalancer.providers.openai_compatible import OpenAICompatibleProvider
 from openbalancer.providers.registry import ProviderRegistry
 
+
+def compatible(name: str, label: str, url: str, model: str, *,
+               small=None, large=None, credential=None, source=None,
+               pattern=None, account_id_setting=None) -> ProviderDefinition:
+    key = credential or f"{name.upper()}_API_KEY"
+    return ProviderDefinition(
+        name=name, display_name=label, adapter_factory=OpenAICompatibleProvider,
+        credential_id=key, api_key_setting=key.lower(), base_url=url,
+        default_model_setting=f"{name}_model", default_model=model,
+        small_model_setting=f"{name}_small_model", small_model=small or model,
+        large_model_setting=f"{name}_large_model", large_model=large or model,
+        cost_rank_setting=f"{name}_cost_rank", cost_rank=3,
+        quickstart_file=source or key.lower(), key_pattern=pattern,
+        account_id_setting=account_id_setting, use_max_tokens=True,
+        fallback_models=tuple(dict.fromkeys((model, small or model, large or model))),
+    )
+
+
+BEARER = r"(?i)bearer\s+([\w.-]+)"
+
 PROVIDER_DEFINITIONS = (
     ProviderDefinition(
         name="groq",
+        fallback_models=(
+            "openai/gpt-oss-120b",
+            "llama-3.1-8b-instant",
+            "llama-3.3-70b-versatile",
+            "meta-llama/llama-4-scout-17b-16e-instruct",
+            "meta-llama/llama-4-maverick-17b-128e-instruct",
+            "qwen/qwen3-32b",
+        ),
         display_name="Groq",
         adapter_factory=OpenAICompatibleProvider,
         credential_id="GROQ_API_KEY",
@@ -23,6 +51,15 @@ PROVIDER_DEFINITIONS = (
     ),
     ProviderDefinition(
         name="openrouter",
+        cost_rank=2,
+        fallback_models=(
+            "openai/gpt-oss-120b",
+            "google/gemma-2-9b-it:free",
+            "meta-llama/llama-3.1-8b-instruct:free",
+            "meta-llama/llama-3.3-70b-instruct",
+            "qwen/qwen-2.5-72b-instruct",
+            "mistralai/mistral-7b-instruct:free",
+        ),
         display_name="OpenRouter",
         adapter_factory=OpenAICompatibleProvider,
         credential_id="OPENROUTER_API_KEY",
@@ -39,6 +76,12 @@ PROVIDER_DEFINITIONS = (
     ),
     ProviderDefinition(
         name="cerebras",
+        fallback_models=(
+            "gpt-oss-120b",
+            "llama3.1-8b",
+            "llama-3.3-70b",
+            "qwen-3-32b",
+        ),
         display_name="Cerebras",
         adapter_factory=OpenAICompatibleProvider,
         credential_id="CEREBRAS_API_KEY",
@@ -54,6 +97,13 @@ PROVIDER_DEFINITIONS = (
     ),
     ProviderDefinition(
         name="huggingface",
+        fallback_models=(
+            "openai/gpt-oss-120b:fastest",
+            "Qwen/Qwen3-4B-Thinking-2507:fastest",
+            "Qwen/Qwen2.5-72B-Instruct:fastest",
+            "meta-llama/Llama-3.1-8B-Instruct:fastest",
+            "mistralai/Mistral-7B-Instruct-v0.3:fastest",
+        ),
         display_name="Hugging Face",
         adapter_factory=OpenAICompatibleProvider,
         credential_id="HF_API_KEY",
@@ -69,6 +119,13 @@ PROVIDER_DEFINITIONS = (
     ),
     ProviderDefinition(
         name="gemini",
+        fallback_models=(
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-pro",
+        ),
         display_name="Google Gemini",
         adapter_factory=GeminiProvider,
         credential_id="GEMINI_API_KEY",
@@ -81,6 +138,21 @@ PROVIDER_DEFINITIONS = (
         large_model="gemini-flash-latest",
         cost_rank_setting="gemini_cost_rank",
     ),
+    compatible("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1",
+               "z-ai/glm-5.3", source="nvidia_quickstart.py", pattern=r"(nvapi-[\w-]+)"),
+    compatible("mistral", "Mistral AI", "https://api.mistral.ai/v1",
+               "mistral-small-latest", large="mistral-large-latest"),
+    compatible("siliconflow", "SiliconFlow", "https://api.siliconflow.com/v1",
+               "Qwen/Qwen3-8B"),
+    compatible("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1",
+               "claude-sonnet-4-6", small="claude-haiku-4-5", source="claude_api_key"),
+    compatible("cohere", "Cohere", "https://api.cohere.ai/compatibility/v1",
+               "command-a-plus-05-2026", source="cohere_curl", pattern=BEARER),
+    compatible("cloudflare", "Cloudflare Workers AI",
+               "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+               "@cf/moonshotai/kimi-k2.7-code", credential="CLOUDFLARE_API_TOKEN",
+               account_id_setting="cloudflare_account_id", source="cloudflare_curl",
+               pattern=BEARER),
 )
 
 PROVIDER_REGISTRY = ProviderRegistry(PROVIDER_DEFINITIONS)

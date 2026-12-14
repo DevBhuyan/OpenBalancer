@@ -7,7 +7,7 @@ import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request
-from pydantic import BaseModel
+from pydantic import create_model, BaseModel
 
 from openbalancer.auth import (
     DatabaseManager,
@@ -18,7 +18,7 @@ from openbalancer.auth import (
 )
 from openbalancer.routers.user_auth import get_current_user, get_db_manager
 from openbalancer.user_router import router_for_credentials
-from openbalancer.providers import ProviderError
+from openbalancer.providers import PROVIDER_REGISTRY, ProviderError
 
 
 # Request/Response models
@@ -36,24 +36,30 @@ class ProviderKeyRequest(BaseModel):
         }
 
 
-class ProviderCredentialsRequest(BaseModel):
-    """Request model for updating all provider credentials at once."""
-    groq_api_key: Optional[str] = None
-    openrouter_api_key: Optional[str] = None
-    cerebras_api_key: Optional[str] = None
-    gemini_api_key: Optional[str] = None
-    huggingface_api_key: Optional[str] = None
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "groq_api_key": "gsk_xxxxx...",
-                "openrouter_api_key": "sk-xxxxx...",
-                "cerebras_api_key": "csk_xxxxx...",
-                "gemini_api_key": "AIzaSy...",
-                "huggingface_api_key": "hf_xxxxx..."
-            }
-        }
+def _credential_inputs():
+    for item in PROVIDER_REGISTRY.all():
+        for field, credential in item.credential_fields.items():
+            # Preserve the public dashboard field for HF_API_KEY.
+            if field == "hf_api_key":
+                field = "huggingface_api_key"
+            label = item.display_name
+            if field == item.account_id_setting:
+                label += " account ID"
+            yield field, (credential, label)
+
+
+CREDENTIAL_INPUTS = dict(_credential_inputs())
+ProviderCredentialsRequest = create_model(
+    "ProviderCredentialsRequest",
+    **{field: (Optional[str], None) for field in CREDENTIAL_INPUTS},
+)
+
+
+def credential_values(payload: ProviderCredentialsRequest) -> dict[str, str]:
+    return {
+        CREDENTIAL_INPUTS[field][0]: value
+        for field, value in payload.model_dump(exclude_none=True).items()
+    }
 
 
 class ProviderResponse(BaseModel):
@@ -98,14 +104,29 @@ class ProviderCredentialsResponse(MessageResponse):
     api_key: Optional[str] = None
 
 
-# Constants
-AVAILABLE_PROVIDERS = {
-    "groq": {"display_name": "Groq", "env_var": "GROQ_API_KEY"},
-    "openrouter": {"display_name": "OpenRouter", "env_var": "OPENROUTER_API_KEY"},
-    "cerebras": {"display_name": "Cerebras", "env_var": "CEREBRAS_API_KEY"},
-    "gemini": {"display_name": "Google Gemini", "env_var": "GEMINI_API_KEY"},
-    "huggingface": {"display_name": "Hugging Face", "env_var": "HF_API_KEY"},
-}
+# Keep the API's established provider ordering, then append newly registered providers.
+_PROVIDER_LISTING_ORDER = ("groq", "openrouter", "cerebras", "gemini", "huggingface")
+
+
+def _provider_definitions_for_listing():
+    definitions = PROVIDER_REGISTRY.all()
+    by_name = {definition.name: definition for definition in definitions}
+    ordered_names = [name for name in _PROVIDER_LISTING_ORDER if name in by_name]
+    ordered_names.extend(definition.name for definition in definitions if definition.name not in ordered_names)
+    return tuple(by_name[name] for name in ordered_names)
+
+
+def _available_providers() -> dict[str, dict[str, str]]:
+    return {
+        definition.name: {
+            "display_name": definition.display_name,
+            "env_var": definition.credential_id,
+        }
+        for definition in _provider_definitions_for_listing()
+    }
+
+
+AVAILABLE_PROVIDERS = _available_providers()
 
 
 # Create router
@@ -127,13 +148,12 @@ async def get_providers(
     health_map = {item.name: item for item in user_router.health()}
 
     providers = []
-    for provider_key, provider_info in AVAILABLE_PROVIDERS.items():
-        env_var = provider_info["env_var"]
-        health = health_map.get(provider_key)
+    for definition in _provider_definitions_for_listing():
+        health = health_map.get(definition.name)
         providers.append(ProviderResponse(
-            name=provider_key,
-            display_name=provider_info["display_name"],
-            has_api_key=bool(provider_creds.get(env_var)),
+            name=definition.name,
+            display_name=definition.display_name,
+            has_api_key=bool(provider_creds.get(definition.credential_id)),
             healthy=health.healthy if health else None,
         ))
     return providers
@@ -196,18 +216,8 @@ async def update_user_provider_keys(
     Returns:
         MessageResponse confirming update
     """
-    # Convert request to dict, filtering out None values
-    provider_creds = {
-        "GROQ_API_KEY": request.groq_api_key,
-        "OPENROUTER_API_KEY": request.openrouter_api_key,
-        "CEREBRAS_API_KEY": request.cerebras_api_key,
-        "GEMINI_API_KEY": request.gemini_api_key,
-        "HF_API_KEY": request.huggingface_api_key,
-    }
-    
-    # Remove None values
-    provider_creds = {k: v for k, v in provider_creds.items() if v is not None}
-    
+    provider_creds = credential_values(request)
+
     # Check if user already has an API key
     user_api_keys = db.get_user_api_keys(current_user.id)
     api_key = None

@@ -10,6 +10,7 @@ from typing import Optional
 
 from openbalancer.auth.db import DatabaseManager
 from openbalancer.auth.keygen import generate_api_key, hash_api_key
+from openbalancer.providers import PROVIDER_REGISTRY
 
 
 def get_provider_credentials_from_env() -> dict[str, str]:
@@ -18,20 +19,12 @@ def get_provider_credentials_from_env() -> dict[str, str]:
     Returns:
         Dict mapping env var names to their values for all configured providers
     """
-    provider_env_vars = [
-        "GROQ_API_KEY",
-        "OPENROUTER_API_KEY",
-        "CEREBRAS_API_KEY",
-        "GEMINI_API_KEY",
-        "HF_API_KEY",
-    ]
-    
     credentials = {}
-    for var_name in provider_env_vars:
-        value = os.environ.get(var_name)
-        if value:
-            credentials[var_name] = value
-    
+    for definition in PROVIDER_REGISTRY.all():
+        for credential in definition.credential_fields.values():
+            value = os.environ.get(credential)
+            if value:
+                credentials[credential] = value
     return credentials
 
 

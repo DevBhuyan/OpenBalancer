@@ -4,7 +4,6 @@ import {
   LayoutDashboard,
   Boxes,
   KeyRound,
-  BookOpen,
   Settings,
   LogOut,
   ArrowUpRight,
@@ -29,7 +28,14 @@ import {
 import { Auth } from "./Auth";
 import { Providers } from "./Providers";
 import { Models, Playground } from "./Inference";
-import { Brand, CopyButton, Masked, Modal, useTheme } from "./shared";
+import {
+  Brand,
+  HeaderLinks,
+  CopyButton,
+  Masked,
+  Modal,
+  useTheme,
+} from "./shared";
 import { state, active, base, date } from "./data";
 import { Button } from "./components/ui/button";
 import "./style.css";
@@ -334,11 +340,7 @@ function Dashboard() {
           </span>
           {title}
           <div className="grow" />
-          <a className="link" href="/docs" target="_blank" rel="noreferrer">
-            <BookOpen />
-            API docs
-            <ArrowUpRight />
-          </a>
+          <HeaderLinks />
           {theme.button}
         </header>
         <main className="page">

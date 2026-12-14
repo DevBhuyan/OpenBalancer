@@ -290,8 +290,8 @@ textarea::placeholder {
 .auth > header .brand {
   font-size: 22px;
 }
-.auth > header .link,
-.top > .link {
+.auth > header .link:not(:hover),
+.top > .link:not(:hover) {
   color: var(--soft);
 }
 .auth-body {
@@ -1020,14 +1020,17 @@ pre {
   .auth > header .brand {
     font-size: 18px;
   }
-  .auth > header .link {
+  .auth > header .link,
+  .top > .link {
     font-size: 0;
     gap: 0;
   }
-  .auth > header .link svg:last-child {
+  .auth > header .link svg + svg,
+  .top > .link svg + svg {
     display: none;
   }
-  .auth > header .link svg {
+  .auth > header .link svg,
+  .top > .link svg {
     width: 19px;
     height: 19px;
   }

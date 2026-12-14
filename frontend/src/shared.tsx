@@ -1,5 +1,17 @@
 import { useState, useRef } from "react";
-import { Sun, Moon, Check, Copy, Server, Eye, EyeOff, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  Github,
+  Sun,
+  Moon,
+  Check,
+  Copy,
+  Server,
+  Eye,
+  EyeOff,
+  X,
+} from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Button } from "./components/ui/button";
 import { access, state } from "./data";
@@ -34,6 +46,34 @@ export function Logo({ id }: { id: string }) {
     </span>
   );
 }
+export function HeaderLinks() {
+  return (
+    <>
+      <a
+        className="link"
+        href="/docs"
+        target="_blank"
+        rel="noreferrer"
+        title="API docs"
+      >
+        <BookOpen />
+        API docs
+        <ArrowUpRight />
+      </a>
+      <a
+        className="link"
+        href="https://github.com/DevBhuyan/OpenBalancer"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Contribute on GitHub"
+      >
+        <Github />
+        Contribute
+      </a>
+    </>
+  );
+}
+
 export function Brand() {
   return (
     <a href="/dashboard" className="brand">

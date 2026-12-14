@@ -1,14 +1,6 @@
 import { useState } from "react";
-import {
-  ArrowRight,
-  BookOpen,
-  Eye,
-  EyeOff,
-  Mail,
-  LockKeyhole,
-  ArrowUpRight,
-} from "lucide-react";
-import { Brand, useTheme, logos } from "./shared";
+import { ArrowRight, Eye, EyeOff, Mail, LockKeyhole } from "lucide-react";
+import { Brand, HeaderLinks, useTheme, logos } from "./shared";
 import { Button } from "./components/ui/button";
 import { state } from "./data";
 
@@ -147,12 +139,8 @@ export function Auth() {
     <main className="auth">
       <header>
         <Brand />
-        <div className="flex items-center gap-4">
-          <a className="link" href="/docs" target="_blank" rel="noreferrer">
-            <BookOpen />
-            API docs
-            <ArrowUpRight />
-          </a>
+        <div className="flex items-center gap-2 sm:gap-4">
+          <HeaderLinks />
           {theme.button}
         </div>
       </header>

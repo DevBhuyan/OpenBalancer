@@ -4,7 +4,7 @@
 
 OpenBalancer is an **open-source AI inference orchestration platform** that unifies cloud and self-hosted LLM providers behind a single API. It provides intelligent routing, automatic failover, provider health monitoring, multi-user credential management, and an OpenAI-compatible interface while allowing users to securely bring their own provider API keys.
 
-**🌐 [Live Demo](https://openbalancer.up.railway.app/dashboard)**
+**🌐 [Live Demo](https://openbalancer.onrender.com/dashboard)**
 **📄 [Whitepaper](https://www.overleaf.com/read/kfwpbhjjyjrc#1c8936)**
 
 ---

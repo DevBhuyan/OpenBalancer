@@ -69,11 +69,12 @@ def _require_user(request: Request, db: DatabaseManager = Depends(get_db_manager
     return user
 
 
-def _set_session(response: RedirectResponse, token: str) -> None:
+def _set_session(request: Request, response: RedirectResponse, token: str) -> None:
     response.set_cookie(
         key=SESSION_COOKIE,
         value=token,
         httponly=True,
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=60 * 60 * 24,
     )
@@ -339,7 +340,7 @@ def login_submit(
     )
     db.create_session(str(uuid.uuid4()), user.id, token, expires_at)
     response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    _set_session(response, token)
+    _set_session(request, response, token)
     return response
 
 
@@ -365,7 +366,7 @@ def register_submit(
     )
     db.create_session(str(uuid.uuid4()), user_id, token, expires_at)
     response = RedirectResponse(url="/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    _set_session(response, token)
+    _set_session(request, response, token)
     return response
 
 

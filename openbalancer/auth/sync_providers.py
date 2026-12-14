@@ -37,7 +37,7 @@ def main():
     parser.add_argument("providers", nargs="+", choices=[d.name for d in PROVIDER_REGISTRY.all()])
     args = parser.parse_args()
     settings = get_settings()
-    db = DatabaseManager(settings.auth_db_path)
+    db = DatabaseManager.from_settings(settings)
     db.initialize()
     add_providers(db, settings, args.providers)
     print("Added providers. Restart OpenBalancer to clear cached credentials.")

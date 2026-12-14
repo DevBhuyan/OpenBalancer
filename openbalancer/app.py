@@ -45,7 +45,7 @@ def router_for_auth(auth_info: dict) -> LLMRouter:
     return router_for_credentials(auth_info.get("provider_credentials"))
 
 # Initialize authentication system
-db_manager = DatabaseManager(settings.auth_db_path)
+db_manager = DatabaseManager.from_settings(settings)
 db_manager.initialize()
 api_key_validator = APIKeyValidator(
     db_manager,
@@ -103,10 +103,10 @@ app = FastAPI(
 )
 
 
-# Add CORS middleware to allow dashboard to communicate with API
+# Same-origin console access needs no CORS exceptions.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins for development
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -123,25 +123,18 @@ brand_dir = Path(__file__).resolve().parent.parent / "favicon_io"
 app.mount("/brand", StaticFiles(directory=str(brand_dir)), name="brand")
 
 
-# ---------------------------------------------------------------------------
-# Request logging middleware
-# ---------------------------------------------------------------------------
-
-
 @app.middleware("http")
-async def request_logger(request: Request, call_next):
-    """Log each incoming HTTP request and its response status.
-
-    The middleware prints the HTTP method and path before the request is
-    processed, then prints the resulting status code after the response is
-    generated. This is useful for quick debugging and visibility during
-    development.
-    """
-    print(f"{request.method} {request.url.path}")
-    body = await request.body()
-    # print(body.decode())
+async def browser_security(request: Request, call_next):
+    # Cookie-backed forms are same-origin. SDK clients may omit Origin.
+    path = request.url.path
+    origin = request.headers.get("origin")
+    form = path in {"/login", "/register", "/logout"} or path.startswith("/dashboard/")
+    if request.method == "POST" and form and origin and origin != str(request.base_url).rstrip("/"):
+        return JSONResponse({"detail": "Cross-origin form submission denied"}, status_code=403)
     response = await call_next(request)
-    print(f" -> {response.status_code}")
+    if path.startswith(("/api/", "/auth/", "/dashboard", "/login", "/register")):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Frame-Options"] = "DENY"
     return response
 
 

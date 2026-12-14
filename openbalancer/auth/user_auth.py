@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
 import bcrypt
 from jose import JWTError, jwt
 
-# JWT configuration
-SECRET_KEY = "your-secret-key-change-in-production"  # Should be set via environment
+from openbalancer.auth.secrets import signing_secret
+
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
@@ -58,7 +59,7 @@ class JWTHandler:
     @staticmethod
     def create_access_token(
         data: dict,
-        secret_key: str = SECRET_KEY,
+        secret_key: Optional[str] = None,
         algorithm: str = ALGORITHM,
         expires_delta: Optional[timedelta] = None
     ) -> tuple[str, datetime]:
@@ -80,13 +81,14 @@ class JWTHandler:
             expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         
         to_encode.update({"exp": expire})
-        encoded_jwt = jwt.encode(to_encode, secret_key, algorithm=algorithm)
+        to_encode.setdefault("jti", secrets.token_hex(16))
+        encoded_jwt = jwt.encode(to_encode, secret_key or signing_secret(), algorithm=algorithm)
         return encoded_jwt, expire
     
     @staticmethod
     def verify_token(
         token: str,
-        secret_key: str = SECRET_KEY,
+        secret_key: Optional[str] = None,
         algorithm: str = ALGORITHM
     ) -> Optional[dict]:
         """Verify a JWT token and return decoded data.
@@ -100,7 +102,7 @@ class JWTHandler:
             Decoded token data if valid, None otherwise
         """
         try:
-            payload = jwt.decode(token, secret_key, algorithms=[algorithm])
+            payload = jwt.decode(token, secret_key or signing_secret(), algorithms=[algorithm])
             return payload
         except JWTError:
             return None

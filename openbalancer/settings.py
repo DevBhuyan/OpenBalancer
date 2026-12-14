@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Optional
 
 from openbalancer.providers import PROVIDER_REGISTRY
-from pydantic import create_model, AliasChoices, Field, field_validator
+from pydantic import create_model, AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -77,7 +77,22 @@ class Settings(ProviderSettings):
 
     # API Key Authentication Settings
     require_api_key: bool = True
-    openbalancer_api_key: Optional[str] = None
+    openbalancer_api_key: Optional[str] = Field(default=None, repr=False)
+    jwt_secret: Optional[SecretStr] = Field(
+        default=None, min_length=32, validation_alias="OPENBALANCER_JWT_SECRET"
+    )
+    credential_key: Optional[SecretStr] = Field(
+        default=None, validation_alias="OPENBALANCER_CREDENTIAL_KEY"
+    )
+    cors_origins: list[str] = Field(default_factory=list)
+
+    @field_validator("cors_origins")
+    @classmethod
+    def explicit_origins(cls, origins: list[str]) -> list[str]:
+        if "*" in origins or "null" in origins:
+            raise ValueError("CORS_ORIGINS requires explicit trusted origins")
+        return origins
+
     auth_db_path: str = Field(
         default="sqlite:///./.data/openbalancer.db",
         validation_alias=AliasChoices("DATABASE_URL", "AUTH_DB_PATH", "auth_db_path"),

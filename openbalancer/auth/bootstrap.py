@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import uuid
 from pathlib import Path
@@ -47,12 +46,9 @@ def bootstrap_api_key(
     if env_file_path is None:
         env_file_path = ".env"
     
-    env_path = Path(env_file_path)
-    
     # Check if there's already an API key in .env
     existing_key = _read_env_var("OPENBALANCER_API_KEY", env_file_path)
     if existing_key:
-        print(f"✓ Found existing OpenBalancer API key in {env_file_path}")
         # Verify it exists in database
         key_hash = hash_api_key(existing_key)
         existing_record = db_manager.get_key_by_hash(key_hash)
@@ -79,21 +75,9 @@ def bootstrap_api_key(
         description="Default API key - auto-generated on startup"
     )
     
-    # Save to .env file
     _write_env_var("OPENBALANCER_API_KEY", new_key, env_file_path)
-    
-    # Print information (only once, on creation)
-    print("\n" + "=" * 70)
-    print("🔑 NEW OpenBalancer API Key Generated")
-    print("=" * 70)
-    print(f"API Key: {new_key}")
-    print(f"Key ID:  {key_id}")
-    print("\n⚠️  SAVE THIS KEY - YOU WILL NOT SEE IT AGAIN!")
-    print("   Use it in the Authorization header:")
-    print(f"   Authorization: Bearer {new_key}")
-    print("\n✓ Key automatically saved to: " + env_file_path)
-    print("=" * 70 + "\n")
-    
+    print(f"OpenBalancer API key saved to {env_file_path}")
+
     return new_key, key_id
 
 
@@ -136,21 +120,18 @@ def _write_env_var(var_name: str, value: str, env_file_path: str) -> None:
     else:
         content = ""
     
-    # Check if variable already exists
-    lines = content.split("\n")
-    found = False
+    lines = content.splitlines()
     for i, line in enumerate(lines):
         if line.strip().startswith(f"{var_name}="):
             lines[i] = f"{var_name}={value}"
-            found = True
             break
-    
-    if not found:
-        # Add new variable
-        if content and not content.endswith("\n"):
-            content += "\n"
+    else:
         lines.append(f"{var_name}={value}")
-    
-    # Write back to file
-    new_content = "\n".join(lines)
-    env_path.write_text(new_content)
+
+    # Create new files privately and restrict existing files before writing secrets.
+    fd = os.open(env_path, os.O_WRONLY | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "w") as stream:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
+        stream.write("\n".join(lines) + "\n")
+        stream.truncate()

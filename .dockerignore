@@ -1,0 +1,13 @@
+# Only send Python sources and the compiled dashboard to the builder.
+**
+!pyproject.toml
+!openbalancer/**/*.py
+!openbalancer/static/**/*.css
+!openbalancer/static/**/*.js
+!openbalancer/static/**/*.woff2
+!openbalancer/static/**/*.txt
+!openbalancer/static/console/index.html
+!openbalancer/templates/*.html
+!favicon_io/*.png
+!favicon_io/*.ico
+!favicon_io/*.webmanifest

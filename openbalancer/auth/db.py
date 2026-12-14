@@ -12,6 +12,8 @@ from sqlalchemy import case, literal, select, union_all, update
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from openbalancer.auth.exceptions import DatabaseError
+from openbalancer.auth.keygen import hash_api_key
+from openbalancer.auth.storage import CredentialText, configure_storage
 
 
 Base = declarative_base()
@@ -42,7 +44,7 @@ class UserSession(Base):
     # Columns
     id = Column(String(36), primary_key=True)  # UUID
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
-    token = Column(String(500), nullable=False, unique=True, index=True)  # JWT token
+    token = Column(String(500), nullable=False, unique=True, index=True)  # SHA-256 digest
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     expires_at = Column(DateTime, nullable=False)
     is_valid = Column(Boolean, nullable=False, default=True)
@@ -60,8 +62,8 @@ class UserAPIKey(Base):
     id = Column(String(36), primary_key=True)  # UUID
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
     openbalancer_key_hash = Column(String(64), unique=True, nullable=False, index=True)  # SHA-256 hash
-    openbalancer_api_key = Column(String(64), nullable=True)  # Plaintext key for local MVP/dashboard display
-    provider_credentials = Column(Text, nullable=False)  # JSON string with provider API keys
+    openbalancer_api_key = Column(CredentialText(), nullable=True)
+    provider_credentials = Column(CredentialText(), nullable=False)  # JSON string with provider API keys
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     last_used = Column(DateTime, nullable=True)
     enabled = Column(Boolean, nullable=False, default=True)
@@ -78,7 +80,7 @@ class APIKeyRecord(Base):
     # Columns
     id = Column(String(36), primary_key=True)  # UUID
     key_hash = Column(String(64), unique=True, nullable=False, index=True)  # SHA-256 hash
-    provider_credentials = Column(Text, nullable=False)  # JSON string
+    provider_credentials = Column(CredentialText(), nullable=False)  # JSON string
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     last_used = Column(DateTime, nullable=True)
     enabled = Column(String(1), nullable=False, default="Y")  # Y or N
@@ -91,7 +93,7 @@ class APIKeyRecord(Base):
 class DatabaseManager:
     """Manages database connections and operations for API key storage."""
     
-    def __init__(self, db_path: str):
+    def __init__(self, db_path: str, credential_key: Optional[str] = None):
         """Initialize database manager.
         
         Args:
@@ -101,9 +103,15 @@ class DatabaseManager:
                        - "postgresql://user:password@localhost/openbalancer"
         """
         self.db_path = db_path
+        self.credential_key = credential_key
         self.engine = None
         self.SessionLocal = None
         self.on_key_change = None
+
+    @classmethod
+    def from_settings(cls, settings):
+        key = settings.credential_key
+        return cls(settings.auth_db_path, key.get_secret_value() if key is not None else None)
 
     def _invalidate(self, *hashes):
         if self.on_key_change:
@@ -155,14 +163,17 @@ class DatabaseManager:
                 db_dir = "/".join(db_file_path.split("/")[:-1])
                 if db_dir:
                     import os
-                    os.makedirs(db_dir, exist_ok=True)
+                    os.makedirs(db_dir, mode=0o700, exist_ok=True)
             
-            self.engine = create_engine(self.db_path, echo=False)
+            self.engine = create_engine(self.db_path, echo=False, hide_parameters=True)
             self.SessionLocal = sessionmaker(bind=self.engine, expire_on_commit=False)
             
             # Create tables if they don't exist
+            tables = inspect(self.engine).get_table_names()
+            existing = "api_keys" in tables or "user_api_keys" in tables
             Base.metadata.create_all(self.engine)
             self._ensure_user_api_key_columns()
+            configure_storage(self.engine, self.credential_key, existing)
         except Exception as e:
             raise DatabaseError(f"Failed to initialize database: {str(e)}")
 
@@ -175,7 +186,7 @@ class DatabaseManager:
         columns = {column["name"] for column in inspector.get_columns("user_api_keys")}
         if "openbalancer_api_key" not in columns:
             with self.engine.begin() as connection:
-                connection.execute(text("ALTER TABLE user_api_keys ADD COLUMN openbalancer_api_key VARCHAR(64)"))
+                connection.execute(text("ALTER TABLE user_api_keys ADD COLUMN openbalancer_api_key TEXT"))
     
     def get_session(self):
         """Get a new database session."""
@@ -394,7 +405,7 @@ class DatabaseManager:
                 user_session = UserSession(
                     id=session_id,
                     user_id=user_id,
-                    token=token,
+                    token=hash_api_key(token),
                     expires_at=expires_at
                 )
                 session.add(user_session)
@@ -418,7 +429,7 @@ class DatabaseManager:
             session = self.get_session()
             try:
                 user_session = session.query(UserSession).filter(
-                    UserSession.token == token,
+                    UserSession.token == hash_api_key(token),
                     UserSession.is_valid == True,
                     UserSession.expires_at > datetime.utcnow()
                 ).first()
@@ -440,7 +451,7 @@ class DatabaseManager:
             session = self.get_session()
             try:
                 session.query(UserSession).filter(
-                    UserSession.token == token
+                    UserSession.token == hash_api_key(token)
                 ).update({"is_valid": False})
                 session.commit()
             finally:

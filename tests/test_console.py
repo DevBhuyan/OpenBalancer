@@ -74,3 +74,16 @@ def test_console_credentials_and_access(console):
 def test_html_state_is_escaped():
     payload = '"><script>alert(1)</script>'
     assert payload.encode() not in routes._console(message=payload).body
+
+
+def test_https_session_cookie(console):
+    response = console.post(
+        "https://testserver/register",
+        headers={"Origin": "https://testserver"},
+        data={"email": "tls@example.org", "password": "example-password"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    cookie = response.headers["set-cookie"].lower()
+    assert "secure" in cookie and "httponly" in cookie and "samesite=lax" in cookie
+    assert console.get("https://testserver/dashboard").status_code == 200

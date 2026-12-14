@@ -23,3 +23,11 @@ jobs:
       - run: python -m pytest -q
         env:
           DATABASE_URL: "sqlite:///:memory:"
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and test the local Compose package
+        run: python3 tests/docker_smoke.py

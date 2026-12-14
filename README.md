@@ -5,6 +5,7 @@
 OpenBalancer is an **open-source AI inference orchestration platform** that unifies cloud and self-hosted LLM providers behind a single API. It provides intelligent routing, automatic failover, provider health monitoring, multi-user credential management, and an OpenAI-compatible interface while allowing users to securely bring their own provider API keys.
 
 **🌐 [Live Demo](https://openbalancer.onrender.com/dashboard)**
+**🐳 [Run locally with Docker](#run-locally-with-docker)**
 **📄 [Whitepaper](https://www.overleaf.com/read/kfwpbhjjyjrc#1c8936)**
 
 ---
@@ -262,6 +263,46 @@ git clone https://github.com/DevBhuyan/OpenBalancer.git
 cd OpenBalancer
 ```
 
+## Run locally with Docker
+
+From the cloned repository, use Docker with Compose v2. The image includes
+the compiled dashboard. You only need Docker on the host.
+
+```bash
+docker compose up -d --wait
+```
+
+Open [the local dashboard](http://127.0.0.1:8000/dashboard), register an
+account and add a provider key under **Providers**. Reveal your personal
+OpenBalancer key under **API keys**. Use `http://127.0.0.1:8000/v1` as the
+base URL for your OpenAI-compatible client.
+
+The first run builds from source. Compose publishes the service on localhost
+only. If port 8000 is busy, set `OPENBALANCER_PORT=8080` in your shell or
+the repository's `.env` and use port 8080 on the host. The container still
+listens on port 8000.
+
+| Task | Command |
+| --- | --- |
+| Check startup and published port | `docker compose ps` |
+| Read recent logs | `docker compose logs --tail=50 openbalancer` |
+| Stop and keep accounts and keys | `docker compose down` |
+| Rebuild after updating the checkout | `docker compose up -d --build --wait` |
+| Run the isolated Docker smoke test with Python 3 | `python3 tests/docker_smoke.py` |
+
+A healthy container can return `"status": "degraded"` from `/health` when
+no server-wide provider is available. This endpoint checks server-wide
+providers. Use **Test connection** in the dashboard to check a personal key.
+
+**Keep the state volume private.** Compose stores the container's `.env`,
+SQLite database, encryption key and signing key together in the named
+`state` volume mounted at `/state`. It starts separately from any native
+installation. Compose does not mount your local database or forward your
+host's provider keys. Stop the service before backing up the whole volume.
+**`docker compose down -v` deletes the volume and its credentials.**
+
+## Run locally with Python
+
 Install dependencies
 
 ```bash
@@ -275,6 +316,52 @@ python -m openbalancer
 ```
 
 ---
+
+## Local security and upgrades
+
+The default server listens on `127.0.0.1:8000`. Set `OPENBALANCER_HOST` and
+`OPENBALANCER_PORT` in the shell to change the listener. Set
+`OPENBALANCER_RELOAD=1` for development. Use HTTPS for remote access.
+The dashboard uses same-origin forms. For a separate trusted browser API
+client, set `CORS_ORIGINS='["https://client.example.org"]'`. Non-browser SDK
+clients need no CORS configuration.
+
+**Back up your state before upgrading.** Stop all workers and protect the
+working directory's `.env` and `.data/` together. Include any custom database
+and its key in the backup. Upgrading from the shared signing secret requires
+a new login. Existing accounts and API keys remain valid.
+
+- The bootstrap API key is saved in `.env` and omitted from startup logs.
+  Keep this file private. The dashboard still reveals your personal key.
+- The session signing key is generated in `.data/session.key`. For shared
+  deployments, supply the same random `OPENBALANCER_JWT_SECRET` on each
+  worker (at least 32 characters). Rotating it invalidates sessions.
+- New SQLite databases encrypt provider credentials and retrievable API
+  keys with a generated Fernet key beside the database, normally
+  `.data/openbalancer.db.key`. Losing the key makes those credentials
+  unrecoverable. Anyone with both files can decrypt them. For separate key
+  storage, supply `OPENBALANCER_CREDENTIAL_KEY` before first startup.
+- For containers, use one private writable working directory for `.env`
+  and `.data/`, persist it across replacements and run as a non-root user.
+  Set `OPENBALANCER_HOST=0.0.0.0` inside the container and publish only
+  `127.0.0.1:8000:8000` on the host. Do not include runtime state in images.
+
+### Encrypt an existing database or enable PostgreSQL encryption
+
+Existing plaintext databases and PostgreSQL installations keep their current
+storage format until you supply a key. Stop all workers and back up first.
+Generate a key once in a private terminal and save it in a secret manager.
+
+```bash
+python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+```
+
+Set `OPENBALANCER_CREDENTIAL_KEY` to that value for the server and any
+provider sync commands. Start a single updated worker to migrate the
+credential columns, then start other updated workers with the same key.
+Use the original key on every restart. Never run an older version against
+the migrated database. To roll back, restore the pre-upgrade backup.
+Protect old backups and database journals because they can retain plaintext.
 
 ## Configure Provider Keys
 

@@ -4,7 +4,8 @@ from openbalancer.providers import PROVIDER_REGISTRY, ProviderDefinition
 
 def _clear_provider_environment(monkeypatch):
     for definition in PROVIDER_REGISTRY.all():
-        monkeypatch.delenv(definition.credential_id, raising=False)
+        for credential in definition.credential_fields.values():
+            monkeypatch.delenv(credential, raising=False)
 
 
 def test_environment_credentials_include_all_existing_provider_ids(monkeypatch):
@@ -15,6 +16,13 @@ def test_environment_credentials_include_all_existing_provider_ids(monkeypatch):
         "CEREBRAS_API_KEY": "cerebras-value",
         "GEMINI_API_KEY": "gemini-value",
         "HF_API_KEY": "hf-value",
+        "NVIDIA_API_KEY": "nvidia-value",
+        "MISTRAL_API_KEY": "mistral-value",
+        "SILICONFLOW_API_KEY": "siliconflow-value",
+        "ANTHROPIC_API_KEY": "anthropic-value",
+        "COHERE_API_KEY": "cohere-value",
+        "CLOUDFLARE_API_TOKEN": "cloudflare-value",
+        "CLOUDFLARE_ACCOUNT_ID": "a" * 32,
     }
     for credential_id, value in expected.items():
         monkeypatch.setenv(credential_id, value)

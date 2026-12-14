@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from openbalancer.app import app
 from openbalancer.auth.db import DatabaseManager
+from openbalancer.providers import PROVIDER_REGISTRY
 from openbalancer.routers.user_auth import get_db_manager
 from openbalancer.web import routes
 
@@ -47,7 +48,7 @@ def test_console_credentials_and_access(console):
     account = {"email": "viewer@example.org", "password": "example-password"}
     data = state(console.post("/register", data=account))
     assert data["key"] is None
-    assert len(data["providers"]) == 11
+    assert [p["id"] for p in data["providers"]] == [p.name for p in PROVIDER_REGISTRY.all()]
     assert all(not f["masked"] for p in data["providers"] for f in p["fields"])
     assert console.post("/dashboard/access", headers=headers).status_code == 404
 

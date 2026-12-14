@@ -275,7 +275,12 @@ def _console_state(db, user):
             label = "API token" if env.endswith("_TOKEN") else "API key"
             if field == item.account_id_setting:
                 label = "Account ID"
-            inputs.append({"name": fields[env], "label": label, "masked": masked.get(env)})
+            inputs.append({
+                "name": fields[env],
+                "label": label,
+                "masked": masked.get(env),
+                "keyUrl": item.api_key_url if env == item.credential_id and not masked.get(env) else None,
+            })
         providers.append({
             "id": item.name, "name": item.display_name,
             "model": getattr(settings, item.default_model_setting),

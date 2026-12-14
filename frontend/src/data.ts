@@ -3,7 +3,12 @@ export type Provider = {
   name: string;
   model: string;
   stream: boolean;
-  fields: { name: string; label: string; masked: string | null }[];
+  fields: {
+    name: string;
+    label: string;
+    masked: string | null;
+    keyUrl: string | null;
+  }[];
 };
 type State = {
   mode?: string;

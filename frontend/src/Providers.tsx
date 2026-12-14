@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ArrowRight,
+  ArrowUpRight,
   Plus,
   SlidersHorizontal,
   Search,
@@ -80,9 +81,23 @@ function Configure({ p, close }: { p: Provider; close: () => void }) {
         }
       >
         {p.fields.map((f) => (
-          <label key={f.name}>
-            {f.label}
+          <div key={f.name}>
+            <div className="mb-2 flex items-center justify-between">
+              <label htmlFor={f.name}>{f.label}</label>
+              {f.keyUrl && (
+                <a
+                  className="link"
+                  href={f.keyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`Open ${p.name} in a new tab`}
+                >
+                  Get API key <ArrowUpRight />
+                </a>
+              )}
+            </div>
             <input
+              id={f.name}
               type="password"
               name={f.name}
               autoComplete="off"
@@ -95,7 +110,7 @@ function Configure({ p, close }: { p: Provider; close: () => void }) {
               }
               placeholder={f.masked || "Enter " + f.label.toLowerCase()}
             />
-          </label>
+          </div>
         ))}
         {configured(p) && (
           <div className="inset">

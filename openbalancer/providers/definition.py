@@ -34,6 +34,7 @@ class ProviderDefinition:
     quickstart_file: str | None = None
     key_pattern: str | None = None
     account_id_setting: str | None = None
+    api_key_url: str | None = None
 
     @property
     def credential_fields(self) -> dict[str, str]:

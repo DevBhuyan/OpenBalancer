@@ -7,11 +7,12 @@ from openbalancer.providers.registry import ProviderRegistry
 
 
 def compatible(name: str, label: str, url: str, model: str, *,
-               small=None, large=None, credential=None, source=None,
+               api_key_url: str, small=None, large=None, credential=None, source=None,
                pattern=None, account_id_setting=None) -> ProviderDefinition:
     key = credential or f"{name.upper()}_API_KEY"
     return ProviderDefinition(
         name=name, display_name=label, adapter_factory=OpenAICompatibleProvider,
+        api_key_url=api_key_url,
         credential_id=key, api_key_setting=key.lower(), base_url=url,
         default_model_setting=f"{name}_model", default_model=model,
         small_model_setting=f"{name}_small_model", small_model=small or model,
@@ -28,6 +29,7 @@ BEARER = r"(?i)bearer\s+([\w.-]+)"
 PROVIDER_DEFINITIONS = (
     ProviderDefinition(
         name="groq",
+        api_key_url="https://console.groq.com/keys",
         fallback_models=(
             "openai/gpt-oss-120b",
             "llama-3.1-8b-instant",
@@ -51,6 +53,7 @@ PROVIDER_DEFINITIONS = (
     ),
     ProviderDefinition(
         name="openrouter",
+        api_key_url="https://openrouter.ai/settings/keys",
         cost_rank=2,
         fallback_models=(
             "openai/gpt-oss-120b",
@@ -76,6 +79,7 @@ PROVIDER_DEFINITIONS = (
     ),
     ProviderDefinition(
         name="cerebras",
+        api_key_url="https://cloud.cerebras.ai/platform/api-keys",
         fallback_models=(
             "gpt-oss-120b",
             "llama3.1-8b",
@@ -97,6 +101,7 @@ PROVIDER_DEFINITIONS = (
     ),
     ProviderDefinition(
         name="huggingface",
+        api_key_url="https://huggingface.co/settings/tokens",
         fallback_models=(
             "openai/gpt-oss-120b:fastest",
             "Qwen/Qwen3-4B-Thinking-2507:fastest",
@@ -119,6 +124,7 @@ PROVIDER_DEFINITIONS = (
     ),
     ProviderDefinition(
         name="gemini",
+        api_key_url="https://aistudio.google.com/apikey",
         fallback_models=(
             "gemini-flash-latest",
             "gemini-flash-lite-latest",
@@ -139,20 +145,26 @@ PROVIDER_DEFINITIONS = (
         cost_rank_setting="gemini_cost_rank",
     ),
     compatible("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1",
-               "z-ai/glm-5.3", source="nvidia_quickstart.py", pattern=r"(nvapi-[\w-]+)"),
+               "z-ai/glm-5.3", source="nvidia_quickstart.py", pattern=r"(nvapi-[\w-]+)",
+               api_key_url="https://build.nvidia.com/settings/api-keys"),
     compatible("mistral", "Mistral AI", "https://api.mistral.ai/v1",
-               "mistral-small-latest", large="mistral-large-latest"),
+               "mistral-small-latest", large="mistral-large-latest",
+               api_key_url="https://console.mistral.ai/api-keys/"),
     compatible("siliconflow", "SiliconFlow", "https://api.siliconflow.com/v1",
-               "Qwen/Qwen3-8B"),
+               "Qwen/Qwen3-8B",
+               api_key_url="https://cloud.siliconflow.com/account/ak"),
     compatible("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1",
-               "claude-sonnet-4-6", small="claude-haiku-4-5", source="claude_api_key"),
+               "claude-sonnet-4-6", small="claude-haiku-4-5", source="claude_api_key",
+               api_key_url="https://platform.claude.com/keys/api-keys"),
     compatible("cohere", "Cohere", "https://api.cohere.ai/compatibility/v1",
-               "command-a-plus-05-2026", source="cohere_curl", pattern=BEARER),
+               "command-a-plus-05-2026", source="cohere_curl", pattern=BEARER,
+               api_key_url="https://dashboard.cohere.com/api-keys"),
     compatible("cloudflare", "Cloudflare Workers AI",
                "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
                "@cf/moonshotai/kimi-k2.7-code", credential="CLOUDFLARE_API_TOKEN",
                account_id_setting="cloudflare_account_id", source="cloudflare_curl",
-               pattern=BEARER),
+               pattern=BEARER,
+               api_key_url="https://dash.cloudflare.com/profile/api-tokens"),
 )
 
 PROVIDER_REGISTRY = ProviderRegistry(PROVIDER_DEFINITIONS)

@@ -1,6 +1,6 @@
 [project]
 name = "openbalancer"
-version = "0.2.0"
+version = "0.2.1"
 description = "Open-source LLM routing and load-balancing MVP."
 requires-python = ">=3.9"
 dependencies = [

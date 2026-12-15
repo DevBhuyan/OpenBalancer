@@ -31,7 +31,7 @@ jobs:
           tags=("sha-${GITHUB_SHA:0:7}")
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
-              echo "::error::Expected a version tag such as v0.2.0 or v0.2.0-rc.1"
+              echo "::error::Expected a version tag such as v0.2.1 or v0.2.1-rc.1"
               exit 1
             fi
             tags+=("${GITHUB_REF_NAME#v}")
@@ -96,3 +96,15 @@ jobs:
             docker tag "$CANDIDATE" "docker.io/$HUB_USER/openbalancer:$tag"
             docker push "docker.io/$HUB_USER/openbalancer:$tag"
           done
+          # Check public availability without using the publisher's credentials.
+          public_config=$(mktemp -d)
+          read -r sha_tag version _ <<< "$TAGS"
+          version="${version:-$sha_tag}"
+          image="docker.io/$HUB_USER/openbalancer:$version"
+          if docker --config "$public_config" pull "$image"; then
+            test "$(docker image inspect --format '{{.Id}}' "$image")" = \
+                 "$(docker image inspect --format '{{.Id}}' "$CANDIDATE")"
+            echo "Verified anonymous Docker Hub pull of $version against the tested image."
+          else
+            echo "::warning::Docker Hub push succeeded but anonymous pull could not be verified."
+          fi

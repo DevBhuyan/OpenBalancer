@@ -24,7 +24,7 @@ class FakeProviderRouter:
 
 
 def test_get_providers_preserves_response_shape_order_and_credentials(monkeypatch):
-    monkeypatch.setattr(dashboard, "router_for_credentials", lambda _credentials: FakeProviderRouter())
+    monkeypatch.setattr(dashboard, "router_for_credentials", lambda _credentials, *, scope: FakeProviderRouter())
     user = SimpleNamespace(id="user-1")
     db = FakeDatabase('{"GROQ_API_KEY": "groq-key", "GEMINI_API_KEY": "gemini-key"}')
 
@@ -58,7 +58,7 @@ def test_get_providers_includes_temporarily_registered_definition(monkeypatch):
     definitions = {item.name: item for item in PROVIDER_REGISTRY.all()}
     definitions[definition.name] = definition
     monkeypatch.setattr(PROVIDER_REGISTRY, "_definitions", definitions)
-    monkeypatch.setattr(dashboard, "router_for_credentials", lambda _credentials: FakeProviderRouter())
+    monkeypatch.setattr(dashboard, "router_for_credentials", lambda _credentials, *, scope: FakeProviderRouter())
 
     providers = asyncio.run(
         dashboard.get_providers(

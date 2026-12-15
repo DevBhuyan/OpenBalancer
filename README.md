@@ -442,6 +442,79 @@ want to keep when populating an empty mapping.
 
 ---
 
+## OpenTelemetry
+
+Inference telemetry is opt-in. With no export endpoint, OpenBalancer starts
+no telemetry workers and sends no telemetry. For a native installation with
+an existing OTLP/HTTP receiver on the same machine, run the following in
+your shell. These settings come from process environment variables.
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+export OTEL_TRACES_SAMPLER_ARG=0.1
+python -m openbalancer
+```
+
+For Docker, use the optional overlay with a receiver reachable **from the
+container**. Replace the example URL with your receiver's base URL.
+The overlay does not install a collector. Compose keeps the normal state
+volume and localhost port mapping.
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example.org
+docker compose -f compose.yaml -f compose.otel.yaml up -d --build --wait
+```
+
+| Environment variable | Behavior |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Base URL. The HTTP/protobuf exporters append `/v1/traces` and `/v1/metrics`. Use HTTPS for remote receivers. |
+| `OTEL_SERVICE_NAME` | Defaults to `openbalancer`. |
+| `OTEL_TRACES_SAMPLER_ARG` | Trace ID sampling ratio from 0 to 1, default 0.1. Use 1 for local debugging. Metrics cover all requests. |
+| `OTEL_EXPORTER_OTLP_HEADERS` | Optional OTLP authentication headers. Supply through your secret manager. |
+| `OTEL_SDK_DISABLED=true` | Disable instrumentation and export, even with an endpoint configured. |
+
+Restart after changing settings. To check the integration, send an authenticated
+`POST /v1/chat/completions` request. Look for `X-Request-ID` and `X-Trace-ID`
+in the response. A trace ID is returned even when sampling skips the trace.
+An incoming W3C `traceparent` links the request to its caller. A sampled
+request includes an authentication event, routing policy, skipped providers,
+retry waits, failovers and a child span for each actual provider call.
+
+| Metric | Meaning |
+| --- | --- |
+| `openbalancer.requests`, `openbalancer.requests.active` | Completed requests by outcome and current in-flight requests |
+| `openbalancer.request.duration` | End-to-end seconds through the final response chunk |
+| `openbalancer.provider.attempts`, `openbalancer.provider.skips` | Actual calls and candidates skipped by reason |
+| `openbalancer.routing.transitions`, `openbalancer.routing.wait` | Same-provider retries, provider switches and seconds spent waiting to retry |
+| `gen_ai.client.operation.duration` | Seconds per provider attempt, including stream delivery |
+| `gen_ai.client.operation.time_to_first_chunk` | Seconds to the first provider stream chunk, which may contain metadata |
+| `gen_ai.client.token.usage` | Input and output token histograms from non-streaming usage fields |
+
+Metrics export every 60 seconds. Spans use a bounded background queue of
+512 entries and batches of up to 128. Delivery is best effort. The router
+continues serving if the receiver is unavailable. A failed stream can have
+HTTP status 200, so check the request outcome as well as the status code.
+
+OpenBalancer excludes prompts, completions, raw upstream errors, credentials,
+user identifiers and arbitrary model strings from these signals. Only model
+names matching configured provider profiles are included on spans. Request
+and trace IDs are excluded from metric labels. No stream payload parsing is
+performed. Keep the receiver private and control access to its stored data.
+
+## Routing state
+
+Each server worker keeps a rolling cache of 4,096 recently used provider
+states. Requests from the same user share latency, failure counters, cooldowns
+and OpenRouter limits for the same provider credentials and account. Changing
+one provider key leaves the others alone. In-flight requests keep their state
+even if it falls out of the cache. Idle entries may be evicted and restarts
+clear history. Run a single worker if you need one shared concurrency limit.
+These limits do not coordinate across replicas.
+
+Streaming latency measures the full stream, including time spent delivering
+chunks. Streams skip providers in cooldown. Failover is allowed before the
+first chunk, after which a failed stream ends without mixing responses.
+
 ## Authentication cache and usage writes
 
 Each worker caches validated credentials by API key hash. Hits do no database

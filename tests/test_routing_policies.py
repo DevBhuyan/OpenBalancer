@@ -14,9 +14,9 @@ def test_fastest_policy_prefers_lowest_observed_latency():
             hf_api_key="test",
         )
     )
-    router.latency_ms["openrouter"] = 900
-    router.latency_ms["groq"] = 100
-    router.latency_ms["huggingface"] = 500
+    router.states["openrouter"].latency_ms = 900
+    router.states["groq"].latency_ms = 100
+    router.states["huggingface"].latency_ms = 500
 
     providers = router._candidate_providers(ChatCompletionRequest(messages=[], routing="fastest"))
 
@@ -77,11 +77,11 @@ def test_stable_policy_prefers_lower_failure_rate():
             openrouter_api_key="test",
         )
     )
-    router.successes["openrouter"] = 1
-    router.total_failures["openrouter"] = 9
-    router.failures["openrouter"] = 2
-    router.successes["groq"] = 10
-    router.total_failures["groq"] = 1
+    router.states["openrouter"].successes = 1
+    router.states["openrouter"].total_failures = 9
+    router.states["openrouter"].failures = 2
+    router.states["groq"].successes = 10
+    router.states["groq"].total_failures = 1
 
     providers = router._candidate_providers(ChatCompletionRequest(messages=[], routing="stable"))
 

@@ -144,7 +144,7 @@ async def get_providers(
     if user_api_keys:
         provider_creds = json.loads(user_api_keys[0].provider_credentials or "{}")
 
-    user_router = router_for_credentials(provider_creds or None)
+    user_router = router_for_credentials(provider_creds or None, scope=f"user:{current_user.id}")
     health_map = {item.name: item for item in user_router.health()}
 
     providers = []
@@ -342,7 +342,7 @@ async def get_provider_health(
     if user_api_keys:
         provider_creds = json.loads(user_api_keys[0].provider_credentials or "{}")
 
-    user_router = router_for_credentials(provider_creds or None)
+    user_router = router_for_credentials(provider_creds or None, scope=f"user:{current_user.id}")
     providers = []
     for item in user_router.health():
         status_label = "healthy" if item.healthy else "unavailable"
@@ -370,7 +370,7 @@ async def get_user_models(
     if user_api_keys:
         provider_creds = json.loads(user_api_keys[0].provider_credentials or "{}")
 
-    user_router = router_for_credentials(provider_creds or None)
+    user_router = router_for_credentials(provider_creds or None, scope=f"user:{current_user.id}")
     from openbalancer.app import FALLBACK_PROVIDER_MODELS
 
     grouped: dict[str, list[str]] = {}

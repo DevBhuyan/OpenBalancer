@@ -171,7 +171,7 @@ console.log(data);""",
 
 async def _models_for_user(db: DatabaseManager, user_id: str) -> dict[str, list[str]]:
     provider_creds = _user_provider_creds(db, user_id)
-    user_router = router_for_credentials(provider_creds or None)
+    user_router = router_for_credentials(provider_creds or None, scope=f"user:{user_id}")
     from openbalancer.app import FALLBACK_PROVIDER_MODELS
     from openbalancer.providers import ProviderError
 
@@ -208,7 +208,7 @@ def _dashboard_context(
         else None
     )
 
-    user_router = router_for_credentials(provider_creds or None)
+    user_router = router_for_credentials(provider_creds or None, scope=f"user:{user.id}")
     health_items = []
     for item in user_router.health():
         status_label = "healthy" if item.healthy else "unavailable"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from contextlib import asynccontextmanager
 from typing import Callable
 
@@ -17,7 +18,7 @@ from fastapi.responses import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 
-from openbalancer import __version__
+from openbalancer import __version__, telemetry
 from openbalancer.models import ChatCompletionRequest
 from openbalancer.providers import PROVIDER_REGISTRY, ProviderError
 from openbalancer.router import LLMRouter
@@ -38,12 +39,18 @@ from openbalancer.web.routes import router as web_router
 
 
 settings = get_settings()
-router = LLMRouter(settings)
+router = router_for_credentials(None, settings)
 
 
 def router_for_auth(auth_info: dict) -> LLMRouter:
     """Use user-provided credentials for authenticated BYOK requests."""
-    return router_for_credentials(auth_info.get("provider_credentials"))
+    if not auth_info:
+        return router
+    if auth_info.get("user_id"):
+        scope = f"user:{auth_info['user_id']}"
+    else:
+        scope = f"admin:{auth_info.get('key_id', 'default')}"
+    return router_for_credentials(auth_info.get("provider_credentials"), scope=scope)
 
 # Initialize authentication system
 db_manager = DatabaseManager.from_settings(settings)
@@ -69,7 +76,14 @@ FALLBACK_PROVIDER_MODELS = {
 
 async def verify_api_key(request: Request) -> dict:
     """Dependency for API key verification."""
-    return await verify_api_key_dependency(request, api_key_validator)
+    start = time.monotonic()
+    success = False
+    try:
+        result = await verify_api_key_dependency(request, api_key_validator)
+        success = True
+        return result
+    finally:
+        telemetry.authenticated(time.monotonic() - start, success)
 
 # Optional dependency that returns empty dict if auth is disabled
 
@@ -85,6 +99,7 @@ async def optional_verify_api_key(request: Request) -> dict:
 async def lifespan(app):
     if settings.require_api_key:
         await asyncio.to_thread(bootstrap_api_key, db_manager)
+    app.state.telemetry = telemetry.configure()
     stop = asyncio.Event()
     worker = asyncio.create_task(
         api_key_validator.usage.run(stop, settings.db_write_flush_interval_seconds)
@@ -93,7 +108,12 @@ async def lifespan(app):
         yield
     finally:
         stop.set()
-        await worker
+        try:
+            await worker
+        finally:
+            if app.state.telemetry:
+                await asyncio.to_thread(app.state.telemetry.shutdown)
+                app.state.telemetry = None
 
 
 app = FastAPI(
@@ -137,6 +157,9 @@ async def browser_security(request: Request, call_next):
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Frame-Options"] = "DENY"
     return response
+
+
+app.add_middleware(telemetry.InferenceMiddleware)
 
 
 @app.get("/", include_in_schema=False)

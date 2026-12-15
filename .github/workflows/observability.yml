@@ -1,0 +1,33 @@
+name: Observability integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'observability/**'
+      - 'compose*.yaml'
+      - 'openbalancer/telemetry.py'
+      - 'tests/observability_smoke.py'
+      - '.github/workflows/observability.yml'
+  pull_request:
+    paths:
+      - 'observability/**'
+      - 'compose*.yaml'
+      - 'openbalancer/telemetry.py'
+      - 'tests/observability_smoke.py'
+      - '.github/workflows/observability.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  monitoring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the Collector, Prometheus, Tempo and Grafana
+        run: python3 tests/observability_smoke.py

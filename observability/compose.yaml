@@ -1,0 +1,63 @@
+name: openbalancer-observability
+
+x-service: &service
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+
+services:
+  collector:
+    <<: *service
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:${OB_OTLP_PORT:-4318}:4318"
+    mem_limit: 256m
+
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v3.13.7
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - metrics:/prometheus
+
+  tempo:
+    <<: *service
+    image: grafana/tempo:2.10.11
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+      - traces:/var/tempo
+
+  grafana:
+    <<: *service
+    image: grafana/grafana:13.3.3
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${OB_GRAFANA_PASSWORD:?Set OB_GRAFANA_PASSWORD for the initial Grafana admin login}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/openbalancer/overview.json
+    ports:
+      - "127.0.0.1:${OB_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./boards:/etc/openbalancer:ro
+      - grafana:/var/lib/grafana
+
+volumes:
+  metrics:
+  traces:
+  grafana:

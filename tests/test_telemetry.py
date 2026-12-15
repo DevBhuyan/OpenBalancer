@@ -192,6 +192,11 @@ def test_lifespan_exports_otlp_protobuf_to_local_receiver(monkeypatch):
     assert root.events[0].name == "authentication"
     assert root.trace_id.hex() == response.headers["x-trace-id"]
     data = ExportMetricsServiceRequest.FromString(received["/v1/metrics"])
+    def instance(resource):
+        return next(a.value.string_value for a in resource.attributes if a.key == "service.instance.id")
+
+    worker = instance(data.resource_metrics[0].resource)
+    assert worker and worker == instance(spans.resource_spans[0].resource)
     assert "openbalancer.requests" in str(data)
     assert "private-" not in str(data) + str(spans)
 

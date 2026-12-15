@@ -1,0 +1,9 @@
+# Optional trace-only mirror. Use after observability/compose.yaml.
+services:
+  collector:
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/langfuse.yaml"]
+    environment:
+      LANGFUSE_OTLP_ENDPOINT: ${LANGFUSE_OTLP_ENDPOINT:?Set the Langfuse base URL ending in /api/public/otel}
+      LANGFUSE_AUTH: ${LANGFUSE_AUTH:?Set base64 of public key colon secret key}
+    volumes:
+      - ./langfuse.yaml:/etc/otelcol/langfuse.yaml:ro

@@ -97,6 +97,8 @@ def configure():
     resource = Resource({
         "service.name": os.getenv("OTEL_SERVICE_NAME") or "openbalancer",
         "service.version": __version__,
+        # Each worker exports independent cumulative counters to the Collector.
+        "service.instance.id": str(uuid4()),
     })
     sampler = TraceIdRatioBased(float(os.getenv("OTEL_TRACES_SAMPLER_ARG", "0.1")))
     spans = OTLPSpanExporter(endpoint=endpoint + "/v1/traces", timeout=3)

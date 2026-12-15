@@ -1,0 +1,10 @@
+# Add this overlay after the normal compose.yaml to monitor the local gateway.
+include:
+  - observability/compose.yaml
+
+services:
+  openbalancer:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+      OTEL_SERVICE_NAME: openbalancer

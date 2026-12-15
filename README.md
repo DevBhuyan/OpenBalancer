@@ -442,6 +442,24 @@ want to keep when populating an empty mapping.
 
 ---
 
+## Monitoring with Grafana, Prometheus and Tempo
+
+To run the optional monitoring stack from the repository root in Bash:
+
+```bash
+read -rsp 'Initial Grafana admin password: ' OB_GRAFANA_PASSWORD && echo
+export OB_GRAFANA_PASSWORD
+docker compose -f compose.yaml -f compose.observability.yaml up -d --build --wait
+```
+
+Sign in to [Grafana](http://127.0.0.1:3000) as `admin` to see routing
+decisions, provider errors, latency, token usage and sampled traces.
+The standard `docker compose up -d` still starts only the gateway.
+
+See the [monitoring guide](https://github.com/DevBhuyan/OpenBalancer/blob/main/observability/README.md)
+for a standalone VM deployment, SSH access, retention, troubleshooting
+and optional Langfuse forwarding.
+
 ## OpenTelemetry
 
 Inference telemetry is opt-in. With no export endpoint, OpenBalancer starts
@@ -669,7 +687,7 @@ GET /health
 * [ ] Team workspaces
 * [ ] Cost optimization
 * [ ] Ollama / vLLM integration
-* [ ] Prometheus metrics
+* [x] Prometheus metrics
 * [ ] Kubernetes deployment
 
 ---

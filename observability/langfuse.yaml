@@ -1,0 +1,11 @@
+exporters:
+  otlp_http/langfuse:
+    endpoint: ${env:LANGFUSE_OTLP_ENDPOINT}
+    headers:
+      Authorization: "Basic ${env:LANGFUSE_AUTH}"
+    sending_queue:
+      queue_size: 64
+service:
+  pipelines:
+    traces:
+      exporters: [otlp_http/tempo, otlp_http/langfuse]

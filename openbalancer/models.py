@@ -2,12 +2,20 @@ from __future__ import annotations
 
 from typing import Any, Literal, Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ChatMessage(BaseModel):
     role: str
     content: Optional[Union[str, list[dict[str, Any]]]] = None
+    tool_calls: Optional[list[dict[str, Any]]] = None
+    tool_call_id: Optional[str] = None
+
+    @model_validator(mode="after")
+    def require_tool_call_id(self) -> ChatMessage:
+        if self.role == "tool" and not (self.tool_call_id or "").strip():
+            raise ValueError("tool messages require a nonblank tool_call_id")
+        return self
 
 
 class ChatCompletionRequest(BaseModel):
